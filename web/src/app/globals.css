@@ -1,0 +1,511 @@
+@import "tailwindcss";
+@import "../themes/index.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* Container configuration */
+  --container-sm: 640px;
+  --container-md: 768px;
+  --container-lg: 1024px;
+  --container-xl: 1280px;
+  --container-2xl: 1536px;
+  
+  /* Existing color mappings... */
+  
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  
+  /* Semantic Backgrounds */
+  --color-bg-canvas: var(--bg-canvas);
+  --color-bg-surface: var(--bg-surface);
+  --color-bg-subtle: var(--bg-subtle);
+  
+  /* Semantic Text */
+  --color-text-main: var(--text-main);
+  --color-text-subtle: var(--text-subtle);
+  --color-text-muted: var(--text-muted);
+  --color-text-faint: var(--text-faint);
+  --color-text-on-brand: var(--text-on-brand);
+  
+  /* Interactive rows, navigation, avatars */
+  --color-row-hover: var(--row-hover);
+  --color-row-selected: var(--row-selected);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-selected: var(--nav-selected);
+  --color-avatar-bg: var(--avatar-bg);
+
+  /* Semantic Borders */
+  --color-border-main: var(--border-main);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  
+  /* Brand / Primary (Design Tokens) */
+  --color-brand: var(--brand-main);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-strong: var(--brand-strong);
+  
+  /* Surfaces (Legacy mapping maintains compatibility) */
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  
+  /* Legacy Primary mapping */
+  --color-primary: var(--primary);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-deeper: var(--primary-deeper);
+  --color-primary-foreground: var(--primary-foreground);
+  
+  --color-secondary: var(--secondary);
+  --color-secondary-subtle: var(--secondary-subtle);
+  --color-secondary-deeper: var(--secondary-deeper);
+  --color-secondary-foreground: var(--secondary-foreground);
+  
+  /* States */
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  
+  --color-error: var(--error);
+  --color-error-subtle: var(--error-subtle);
+  
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+
+  --color-highlight: var(--highlight);
+  --color-highlight-subtle: var(--highlight-subtle);
+  
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Radius mapping */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Theme-aware Shadows */
+  --shadow-sm: 0 1px 2px 0 oklch(from var(--shadow-color) l c h / 0.04);
+  --shadow: 0 1px 3px 0 oklch(from var(--shadow-color) l c h / 0.1), 0 1px 2px -1px oklch(from var(--shadow-color) l c h / 0.1);
+  --shadow-md: 0 4px 6px -1px oklch(from var(--shadow-color) l c h / 0.1), 0 2px 4px -2px oklch(from var(--shadow-color) l c h / 0.1);
+  --shadow-lg: 0 10px 15px -3px oklch(from var(--shadow-color) l c h / 0.1), 0 4px 6px -4px oklch(from var(--shadow-color) l c h / 0.1);
+  --shadow-xl: 0 20px 25px -5px oklch(from var(--shadow-color) l c h / 0.1), 0 8px 10px -6px oklch(from var(--shadow-color) l c h / 0.1);
+  --shadow-2xl: 0 25px 50px -12px oklch(from var(--shadow-color) l c h / 0.25);
+  --shadow-inner: inset 0 2px 4px 0 oklch(from var(--shadow-color) l c h / 0.05);
+  --shadow-premium: var(--aff-popover);
+  --shadow-tooltip: var(--aff-tooltip);
+  --shadow-button: 0 1px 2px 0 rgba(0, 0, 0, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+  --shadow-button-primary: 0 4px 12px -2px oklch(from var(--primary) l c h / 0.3), 0 2px 4px -1px oklch(from var(--primary) l c h / 0.1);
+  --shadow-button-destructive: 0 4px 12px -2px oklch(from var(--destructive) l c h / 0.3), 0 2px 4px -1px oklch(from var(--destructive) l c h / 0.1);
+  --shadow-card: var(--aff-card);
+  --shadow-card-hover: var(--aff-card-hover);
+  --shadow-field: var(--aff-field);
+  --shadow-field-hover: var(--aff-field-hover);
+  --shadow-field-focus: var(--aff-field-focus);
+  --shadow-popover: var(--aff-popover);
+  --shadow-dialog: var(--aff-dialog);
+  --shadow-pill: var(--aff-pill);
+  --shadow-hairline: var(--aff-card);
+  --color-well: var(--well);
+  --color-divider: var(--divider);
+  --color-tray: var(--tray);
+  --color-tray-strong: var(--tray-strong);
+  --ease-affect: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-input: inset 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --shadow-input-focus: 0 0 0 3px oklch(from var(--primary) l c h / 0.12), 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --glass-blur: 8px;
+
+  /* Fonts */
+  /* next/font sets --font-inter, --font-newsreader and --font-noto-serif-sc on <html> in the root
+     layout. The var() fallbacks keep the stacks valid where those variables are absent (the global
+     error page), because an undefined var() would otherwise invalidate the whole font-family. */
+  --font-sans: var(--font-inter, "PingFang SC"), "PingFang SC", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader, "Songti SC"), var(--font-noto-serif-sc, "Songti SC"), "Songti SC", "STSong", Georgia, serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+
+  /* Animations & Easings */
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --ease-soft-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    letter-spacing: -0.006em;
+  }
+  h1, h2, h3, h4 {
+    letter-spacing: -0.015em;
+  }
+
+  /* Custom Scrollbar - Minimalist Design */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  *:hover {
+    scrollbar-color: var(--muted-foreground) transparent;
+  }
+
+  /* Webkit Scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 9999px;
+    transition: background 0.2s ease;
+  }
+
+  *:hover::-webkit-scrollbar-thumb {
+    background: var(--muted-foreground);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--foreground);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  
+  /* Container utility with proper centering */
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  
+  @media (min-width: 640px) {
+    .container {
+      max-width: 640px;
+    }
+  }
+  
+  @media (min-width: 768px) {
+    .container {
+      max-width: 768px;
+    }
+  }
+  
+  @media (min-width: 1024px) {
+    .container {
+      max-width: 1024px;
+    }
+  }
+  
+  @media (min-width: 1280px) {
+    .container {
+      max-width: 1280px;
+    }
+  }
+  
+  @media (min-width: 1536px) {
+    .container {
+      max-width: 1536px;
+    }
+  }
+  @keyframes float-in-top {
+    0% { transform: scale(0.95) translateY(12px); opacity: 0; }
+    70% { transform: scale(1.02) translateY(-2px); opacity: 1; }
+    100% { transform: scale(1) translateY(0); }
+  }
+  @keyframes float-in-bottom {
+    0% { transform: scale(0.95) translateY(-12px); opacity: 0; }
+    70% { transform: scale(1.02) translateY(2px); opacity: 1; }
+    100% { transform: scale(1) translateY(0); }
+  }
+  @keyframes float-in-left {
+    0% { transform: scale(0.95) translateX(12px); opacity: 0; }
+    70% { transform: scale(1.02) translateX(-2px); opacity: 1; }
+    100% { transform: scale(1) translateX(0); }
+  }
+  @keyframes float-in-right {
+    0% { transform: scale(0.95) translateX(-12px); opacity: 0; }
+    70% { transform: scale(1.02) translateX(2px); opacity: 1; }
+    100% { transform: scale(1) translateX(0); }
+  }
+  
+  @keyframes float-out-top { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.95) translateY(4px); } }
+  @keyframes float-out-bottom { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.95) translateY(-4px); } }
+  @keyframes float-out-left { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.95) translateX(4px); } }
+  @keyframes float-out-right { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.95) translateX(-4px); } }
+
+  @keyframes affect-nudge {
+    0%, 100% { transform: translateX(0); }
+    30% { transform: translateX(-3px); }
+    65% { transform: translateX(2px); }
+  }
+  @keyframes affect-dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes affect-dialog-out {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: scale(0.98); }
+  }
+  @keyframes zmail-fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes zmail-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes zmail-scale-in {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+  }
+}
+
+@layer utilities {
+  /* Affect focus: a 2px blue outline offset from the control, never a glow. */
+  .focus-ring {
+    outline: none;
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: ease;
+  }
+  .focus-ring:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .focus-ring[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+
+  /* Border-only focus for inputs: the edge darkens one step instead of growing a ring. */
+  .focus-border {
+    @apply outline-hidden aria-invalid:border-destructive;
+    transition: box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  }
+
+  /* Affect field: an edge drawn as a shadow that firms on hover and darkens on focus. */
+  .affect-field {
+    border-color: transparent !important;
+    box-shadow: var(--aff-field);
+    transition: box-shadow 160ms ease, background-color 160ms ease;
+  }
+  .affect-field:hover {
+    box-shadow: var(--aff-field-hover);
+  }
+  .affect-field:focus-visible,
+  .affect-field:focus-within,
+  .affect-field[data-state="open"] {
+    box-shadow: var(--aff-field-focus);
+  }
+  .affect-field[aria-invalid="true"],
+  .affect-field:has([aria-invalid="true"]) {
+    box-shadow: 0 0 0 1px var(--destructive);
+    animation: affect-nudge 320ms var(--ease-affect);
+  }
+
+  /* Affect primary: a dark gradient pill with a lit top edge (inverted in dark mode). */
+  .affect-primary {
+    color: var(--btn-primary-ink);
+    border: 1px solid transparent;
+    background: var(--btn-primary-fill) padding-box, var(--btn-primary-edge) border-box;
+    box-shadow: var(--btn-primary-shadow);
+  }
+  .affect-primary:hover:not(:disabled) {
+    background: var(--btn-primary-fill-hover) padding-box, var(--btn-primary-edge-hover) border-box;
+  }
+
+  .affect-card {
+    background: var(--card);
+    box-shadow: var(--aff-card);
+    transition: box-shadow 160ms ease;
+  }
+
+  /* White inset card on a grey tray: footers and actions sit on the tray. */
+  .affect-tray {
+    background: var(--tray);
+    padding: 4px;
+    border-radius: 20px;
+    box-shadow: var(--aff-card);
+  }
+
+  /* Outline control: a single hairline that firms on hover. */
+  .affect-outline {
+    box-shadow: var(--aff-field);
+  }
+  .affect-outline:hover:not(:disabled) {
+    box-shadow: var(--aff-field-hover);
+  }
+
+  .button-lighting {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .button-lighting::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: inset 0 1px 0 0 oklch(1 0 0 / 0.15);
+    opacity: 1;
+  }
+
+  .button-destructive-lighting::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: inset 0 1px 0 0 oklch(1 0 0 / 0.2);
+    opacity: 1;
+  }
+
+  .input-depth {
+    box-shadow: var(--shadow-input);
+  }
+
+  .interactive {
+    @apply cursor-pointer select-none disabled:pointer-events-none disabled:opacity-40;
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-affect);
+    backface-visibility: hidden;
+  }
+  .interactive:active:not(:disabled):not([data-loading]) {
+    transform: scale(0.97);
+  }
+
+  .interactive-subtle {
+    @apply cursor-pointer select-none disabled:pointer-events-none disabled:opacity-40;
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-affect);
+    backface-visibility: hidden;
+  }
+  .interactive-subtle:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .interactive-bg {
+    @apply transition-colors duration-200 disabled:pointer-events-none disabled:opacity-50 cursor-pointer;
+  }
+
+  .interactive-no-scale {
+    @apply cursor-pointer select-none disabled:pointer-events-none disabled:opacity-40;
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: ease;
+    backface-visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .interactive:active:not(:disabled),
+    .interactive-subtle:active:not(:disabled) {
+      transform: none;
+    }
+    .affect-field[aria-invalid="true"] {
+      animation: none;
+    }
+  }
+
+  .glass-panel {
+    background: color-mix(in srgb, var(--background), transparent 20%);
+    backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid oklch(from var(--border) l c h / 0.3);
+    box-shadow: 
+      0 4px 24px -1px oklch(0 0 0 / 0.06),
+      0 0 1px 0 oklch(0 0 0 / 0.04),
+      inset 0 1px 0 0 oklch(1 0 0 / 0.08);
+  }
+
+  .glass-panel-dark {
+    background: oklch(0.15 0 0 / 0.7);
+    backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid oklch(1 0 0 / 0.1);
+    box-shadow: 
+      0 4px 24px -1px oklch(0 0 0 / 0.2),
+      0 0 1px 0 oklch(0 0 0 / 0.1),
+      inset 0 1px 0 0 oklch(1 0 0 / 0.05);
+  }
+
+  /* UTILS */
+  .animate-enter {
+    animation: zmail-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .affect-dialog[data-state="open"] {
+    animation: affect-dialog-in 260ms var(--ease-affect) both;
+  }
+  .affect-dialog[data-state="closed"] {
+    animation: affect-dialog-out 150ms ease-in both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .affect-dialog[data-state="open"],
+    .affect-dialog[data-state="closed"] {
+      animation-duration: 1ms;
+    }
+  }
+
+  .animate-fade {
+    animation: zmail-fade-in 180ms ease-out both;
+  }
+
+  .animate-pop {
+    animation: zmail-scale-in 200ms var(--ease-soft-spring) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-enter,
+    .animate-fade,
+    .animate-pop {
+      animation: none !important;
+    }
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

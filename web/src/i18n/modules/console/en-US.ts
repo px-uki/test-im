@@ -1,0 +1,127 @@
+const messages = {
+  notifications: 'Notifications',
+  profile: 'Profile',
+  returnToSite: 'Return to site',
+  navigation: 'Console navigation',
+  openNavigation: 'Open navigation menu',
+  search: {
+    trigger: 'Search or jump to…',
+    title: 'Jump to',
+    description: 'Type the name of a console page, then press Enter to go there.',
+    label: 'Search console pages',
+    placeholder: 'Jump to a page…',
+    empty: 'No page matches.',
+  },
+  boundary: {
+    errorTitle: 'This console page could not be loaded',
+    errorDescription:
+      'Your session and data were not changed. Try again, or return to the console home.',
+    requestId: 'Request ID: {requestId}',
+    errorDigest: 'Error reference: {digest}',
+    notFoundDescription: 'The console page you requested does not exist or has moved.',
+    backToConsole: 'Back to console',
+  },
+  home: {
+    overview: {
+      title: 'Overview',
+      description: 'What needs you today, and whether the team’s mail is healthy.',
+      invite: 'Invite people',
+      compose: 'Compose',
+      loadFailed: 'This could not be loaded.',
+      attention: {
+        title: 'Needs attention',
+        clear: 'Nothing needs you right now.',
+        incomplete: 'Some checks could not be loaded.',
+        unread: '{count, plural, one {# unread message} other {# unread messages}}',
+        unreadHint: 'In the mailboxes you read',
+        openInbox: 'Open inbox',
+        failed:
+          '{count, plural, one {# message} other {# messages}} failed to send in the last 7 days',
+        failedHint: 'The delivery log shows the reason for each one',
+        viewFailed: 'View failed',
+        records:
+          '{domain} has {count, plural, one {# DNS record} other {# DNS records}} to fix',
+        recordsHint: 'Mail may not arrive, or may be marked as spam',
+        fixRecords: 'Fix records',
+        zone: '{domain} is waiting for its name servers',
+        zoneHint: 'Change them at your registrar; Zmail finishes the rest',
+        unverified: '{domain} is not verified yet',
+        unverifiedHint: 'Open the domain to see what is left',
+        viewDomain: 'View domain',
+        reconnect: '{address} needs you to sign in again',
+        reconnectHint: 'New mail stops arriving until you do',
+        invitation: 'The invitation to {email} expires soon',
+        invitations: '{count} invitations expire soon',
+        invitationHint: 'Within two days, and not accepted yet',
+        manageInvitations: 'See invitations',
+      },
+      stats: {
+        title: 'Sent in the last 7 days',
+        log: 'Delivery log',
+        chart: 'Emails per day over the last 7 days',
+        day: '{day}: {sent} sent, {failed} failed, {received} received',
+        summary: '{sent} sent, {failed} failed, {received} received',
+      },
+      usage: {
+        title: 'Usage',
+        sends: 'Sends, last 24 hours',
+        mailboxes: 'Mailboxes',
+        domains: 'Domains',
+        value: '{used} of {limit}',
+        account: 'Your account’s API and AI usage',
+      },
+    },
+    setup: {
+      title: 'Set up your team mail',
+      titleNoTeam: 'Set up Zmail for your team',
+      description:
+        'From a new account to every colleague with a team mailbox. Each step ticks as it happens.',
+      hide: 'Hide',
+      progress: '{done} of {total} done',
+      state: {
+        done: 'Done',
+        waiting: 'In progress',
+      },
+      team: {
+        title: 'Create your team',
+        short: 'Mailboxes, members and domains belong to a team.',
+        created: 'Team {name} created. Carry on with the steps below.',
+      },
+      domain: {
+        title: 'Connect your company domain',
+        short: 'Mail from @your-company.com, set up by Zmail.',
+        hint: 'Mail from @your-company.com earns more trust than a shared address. Zmail sets up the mail records; you change the name servers at your registrar once, which usually takes effect within a few hours.',
+        action: 'Connect domain',
+        view: 'See progress',
+        pendingZone:
+          'Waiting for the name servers of {zone} to change at your registrar. Zmail checks every 10 minutes and finishes the rest by itself.',
+        settingUp: 'Setting up the mail records for {domain}. This takes about a minute.',
+        pendingRecords: 'Some DNS records for {domain} are not ready yet.',
+        verified: '{domain} is verified.',
+      },
+      mailbox: {
+        title: 'Create your mailbox',
+        short: 'Your own address, or a shared one like hello@.',
+        hint: 'Start with your own address, or a shared one such as hello@ that several people answer.',
+        action: 'Create a mailbox',
+        actionDomain: 'Create a mailbox on @{domain}',
+        done: '{count, plural, one {# mailbox} other {# mailboxes}} so far.',
+      },
+      invite: {
+        title: 'Invite colleagues and give them mailboxes',
+        short: 'They join by email; then each gets a mailbox.',
+        hint: 'Each colleague gets an email with a join link. Once they join, give each of them a mailbox of their own.',
+        action: 'Invite colleagues',
+        manage: 'See who joined',
+        status: '{joined} joined · {pending} not yet',
+        statusJoined: '{joined} joined',
+        noMailbox:
+          '{count, plural, one {# colleague has} other {# colleagues have}} no mailbox yet',
+        giveMailbox: 'Create their mailboxes',
+      },
+    },
+  },
+} as const;
+
+export default messages;
+export type ConsoleMessages = typeof messages;

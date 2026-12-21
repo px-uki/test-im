@@ -1,0 +1,162 @@
+/**
+ * Design Tokens: Primitives
+ * Base color palette and raw values. 
+ * These should NOT be used directly in components.
+ */
+
+:root {
+  /* Neutrals (Grey/White/Black) */
+  --neutral-0: oklch(1 0 0);
+  --neutral-50: oklch(0.985 0 0);
+  --neutral-100: oklch(0.97 0 0);
+  --neutral-200: oklch(0.922 0 0);
+  --neutral-300: oklch(0.87 0 0);
+  --neutral-400: oklch(0.708 0 0);
+  --neutral-500: oklch(0.556 0 0);
+  --neutral-600: oklch(0.439 0 0);
+  --neutral-700: oklch(0.322 0 0);
+  --neutral-800: oklch(0.205 0 0);
+  --neutral-900: oklch(0.145 0 0);
+  --neutral-950: oklch(0.1 0 0);
+  --neutral-1000: oklch(0 0 0);
+
+  /* v2 warm neutrals (paper / ink), light */
+  --paper-0: #FFFFFF;
+  --paper-50: #FBFAF7;
+  --paper-100: #F7F5F0;
+  --paper-150: #F3F1EC;
+  --paper-200: #F2F0EB;
+  --paper-250: #F1EEE8;
+  --paper-300: #EFEDE7;
+  --paper-400: #ECE9E3;
+  --paper-500: #B9B4AA;
+  --ink-400: #8E8A81;
+  --ink-500: #77736A;
+  --ink-550: #6F6B62;
+  --ink-700: #3A3833;
+  --ink-900: #16150F;
+
+  /* v2 warm neutrals (night), dark */
+  --night-950: #12110E;
+  --night-900: #1A1915;
+  --night-850: #1F1E1A;
+  --night-825: #211F1B;
+  --night-800: #25231F;
+  --night-750: #2A2823;
+  --night-600: #4A4740;
+  --night-500: #6F6B62;
+  --night-450: #949086;
+  --night-400: #9A968C;
+  --night-300: #C9C6BE;
+  --night-100: #EDEBE5;
+
+  /* v3 affect neutrals (cool grey ink on white cards over a grey tray), light */
+  --aui-0: #FFFFFF;
+  --aui-25: #FAFAFA;
+  --aui-50: #F7F7F8;
+  --aui-75: #F4F4F5;
+  --aui-100: #F0F0F0;
+  --aui-150: #ECECEC;
+  --aui-200: #E6E6E8;
+  --aui-300: #D9D9D9;
+  --aui-350: #D4D4D8;
+  --aui-400: #B4B4BB;
+  --aui-600: #666666;
+  --aui-650: #5E5E5E;
+  --aui-800: #404040;
+  --aui-900: #171717;
+
+  /* v3 affect neutrals, dark */
+  --aui-d-950: #111113;
+  --aui-d-900: #19191B;
+  --aui-d-850: #1E1E21;
+  --aui-d-825: #222225;
+  --aui-d-800: #26262A;
+  --aui-d-750: #2A2A2E;
+  --aui-d-650: #3A3A40;
+  --aui-d-550: #4E4E55;
+  --aui-d-450: #9A9AA1;
+  --aui-d-400: #A1A1A6;
+  --aui-d-300: #C8C8CC;
+  --aui-d-100: #EDEDED;
+
+  /* v3 brand / focus (affect blue) */
+  --azure-50: #EAF2FF;
+  --azure-300: #8CB6FF;
+  --azure-400: #4D8DFF;
+  --azure-600: #0060E2;
+  --azure-700: #004FB8;
+  --azure-950: #13203A;
+
+  /* v3 state ink for light surfaces: 4.5:1 on the grey tray */
+  --danger-700: #C4320A;
+  --success-800: #17703F;
+  --warning-800: #9A4A12;
+
+  /* v2 brand (indigo) */
+  --indigo-50: #EEF1FD;
+  --indigo-300: #A9B5F6;
+  --indigo-400: #7D90F2;
+  --indigo-600: #2F4BD8;
+  --indigo-700: #2238A8;
+  --indigo-950: #1E2443;
+
+  /* v2 warning (rust) */
+  --rust-400: #E08A57;
+  --rust-600: #B4541F;
+
+  /* Brand (Blue) */
+  --blue-50: oklch(0.97 0.01 250);
+  --blue-100: oklch(0.92 0.03 250);
+  --blue-200: oklch(0.85 0.06 250);
+  --blue-300: oklch(0.75 0.1 250);
+  --blue-400: oklch(0.65 0.15 250);
+  --blue-500: oklch(0.6 0.18 250);
+  --blue-600: oklch(0.5 0.2 250);
+  --blue-700: oklch(0.4 0.18 250);
+  --blue-800: oklch(0.32 0.15 250);
+  --blue-900: oklch(0.25 0.1 250);
+
+  /* Success (Green) */
+  --green-500: oklch(0.627 0.194 149.214);
+  --green-700: oklch(0.527 0.154 150.069);
+
+  /* Warning (Yellow/Amber) */
+  --yellow-500: oklch(0.769 0.188 70.08);
+  --yellow-800: oklch(0.476 0.114 61.907);
+
+  /* Error (Red) */
+  --red-400: oklch(0.704 0.191 22.216);
+  --red-500: oklch(0.577 0.245 27.325);
+
+  /* Info (Sky/Blue) */
+  --sky-500: oklch(0.62 0.118 184.704);
+  --sky-700: oklch(0.45 0.1 184.704);
+
+  /* Typography */
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+
+  /* Spacing */
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-4: 1rem;
+  --spacing-8: 2rem;
+
+  /* Motion / Animation */
+  --motion-fast: 150ms ease-out;
+  --motion-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-slow: 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-spring: 500ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* affect: colour/shadow changes at 160ms, presses and entrances on a soft out-curve */
+  --motion-affect: 160ms ease;
+  --ease-affect: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Easing Functions */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
