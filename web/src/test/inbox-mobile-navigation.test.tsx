@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useId, useLayoutEffect, useSyncExternalStore } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 
@@ -9,11 +10,18 @@ import { InboxList } from '@/features/mailbox/components/inbox-list';
 import { inboxItemSchema } from '@/features/mailbox/schemas';
 import { messages } from '@/i18n/modules';
 import type { InboxReaderNavigation } from '@/features/mailbox/components/inbox-reading-pane';
-import { useInboxListPosition } from '@/features/mailbox/components/inbox/use-inbox-list-position';
-import {
-  useInboxMobileNavigation,
-  useNarrowViewport,
-} from '@/features/mailbox/components/inbox/use-inbox-mobile-navigation';
+import { InboxWorkspace } from '@/features/mailbox/components/inbox-workspace';
+import { mailboxService } from '@/features/mailbox/services/mailbox-service';
+import type { InboxCounts, InboxItem, MailMessage, Mailbox } from '@/features/mailbox/types';
+
+// The hooks are loaded on demand, so the whole-inbox tests below, which use only what the
+// inbox already offered, run and judge behavior on a tree that lacks these modules.
+type PositionModule = typeof import('@/features/mailbox/components/inbox/use-inbox-list-position');
+type NavigationModule =
+  typeof import('@/features/mailbox/components/inbox/use-inbox-mobile-navigation');
+let useInboxListPosition: PositionModule['useInboxListPosition'];
+let useInboxMobileNavigation: NavigationModule['useInboxMobileNavigation'];
+let useNarrowViewport: NavigationModule['useNarrowViewport'];
 
 const ROW_HEIGHT = 50;
 const ROW_INSET = 12;
@@ -52,11 +60,73 @@ const history = vi.hoisted(() => {
   };
 });
 
-// The reading pane never finishes loading, as while its code is still on the way.
-vi.mock('@/features/mailbox/components/inbox-reading-pane', () => new Promise(() => undefined));
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: history.push, replace: history.replace, back: history.back }),
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore: useStore } = await import('react');
+  const router = { push: history.push, replace: history.replace, back: history.back };
+  const subscribe = (listener: () => void) => {
+    history.listeners.add(listener);
+    return () => history.listeners.delete(listener);
+  };
+  return {
+    useRouter: () => router,
+    usePathname: () => window.location.pathname,
+    useSearchParams: () =>
+      new URLSearchParams(
+        useStore(
+          subscribe,
+          () => window.location.search,
+          () => ''
+        )
+      ),
+  };
+});
+vi.mock('sonner', () => ({
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock('@/features/organization/hooks/use-organizations', () => ({
+  useOrganizations: () => ({
+    data: {
+      items: [{ id: 10, name: 'Acme', slug: 'acme', role: 'owner' }],
+      meta: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+    },
+    isPending: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useOrganizationMembers: () => ({
+    data: { items: [], meta: { page: 1, per_page: 20, total: 0, total_pages: 1 } },
+    isPending: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useCreateOrganization: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
+}));
+vi.mock('@/config/features', async importOriginal => {
+  const original = await importOriginal<typeof import('@/config/features')>();
+  return {
+    ...original,
+    isWebFeatureEnabled: (feature: Parameters<typeof original.isWebFeatureEnabled>[0]) =>
+      feature === 'setting' || feature === 'notification'
+        ? false
+        : original.isWebFeatureEnabled(feature),
+  };
+});
+vi.mock('@/features/mailbox/hooks/use-external-mail', () => ({
+  useExternalMailConnectors: () => ({ data: [], isPending: false, isError: false }),
+  useExternalMailConnections: () => ({ data: [], isPending: false, isError: false }),
+}));
+vi.mock('@/features/mailbox/hooks/use-mail-drafts', () => ({
+  useMailDrafts: () => ({ data: [], isPending: false }),
+  useOpenMailDraft: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('@/features/mailbox/hooks/use-thread-assignment', () => ({
+  useThreadAssignment: () => ({ data: undefined, isSuccess: false }),
+  useSaveThreadAssignment: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+}));
+vi.mock('@/features/mailbox/hooks/use-thread-notes', () => ({
+  useThreadNotes: () => ({ data: undefined, isSuccess: false }),
+  useAddThreadNote: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useDeleteThreadNote: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 
 /** Media queries the test flips; the width decides which layout the page is in. */
@@ -180,7 +250,7 @@ function mailRow() {
     mailbox_address: 'me@example.com',
     role_id: null,
     snippet: 'Snippet 5',
-      });
+  });
 }
 
 function pane() {
@@ -199,6 +269,16 @@ const rowIds = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
 describe('inbox mobile navigation', () => {
+  beforeAll(async () => {
+    const dir = '@/features/mailbox/components/inbox/';
+    // Named at run time: a missing module fails these tests, not the loading of the whole file.
+    ({ useInboxListPosition } = (await import(
+      /* @vite-ignore */ `${dir}use-inbox-list-position`
+    )) as PositionModule);
+    ({ useInboxMobileNavigation, useNarrowViewport } = (await import(
+      /* @vite-ignore */ `${dir}use-inbox-mobile-navigation`
+    )) as NavigationModule);
+  });
   beforeEach(() => {
     history.push.mockClear();
     history.replace.mockClear();
@@ -448,5 +528,246 @@ describe('inbox list focus on return', () => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     rerender(list(null));
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
+
+const mailbox: Mailbox = {
+  id: 118,
+  address: 'alice@external.example',
+  display_name: 'Alice External',
+  type: 'personal',
+  origin: 'connected',
+  owner_user_id: 1,
+  awaiting_handover: false,
+  sealed_before: null,
+  webhooks_enabled: false,
+  role_id: null,
+  unread_count: 0,
+  access: {
+    view: true,
+    send: true,
+    organize: true,
+    manage_members: false,
+    administer: false,
+    see_history: false,
+  },
+  created_at: '2026-11-20T09:00:00Z',
+};
+
+function inboxRow(id: number): InboxItem {
+  return {
+    ...mailRow(),
+    id,
+    mailbox_id: mailbox.id,
+    subject: `Subject ${String(id)}`,
+    snippet: `Snippet ${String(id)}`,
+    thread_id: id,
+    mailbox_address: mailbox.address,
+    to: [mailbox.address],
+    read: true,
+    thread: { message_count: 1, unread: false, starred: false, message_ids: [id], label_ids: [] },
+  };
+}
+
+function message(id: number): MailMessage {
+  return {
+    ...inboxRow(id),
+    bcc: [],
+    text_body: `Body ${String(id)}`,
+    html_body: '',
+    message_id: `<msg-${String(id)}@example.com>`,
+    in_reply_to: '',
+    events: [],
+    attachments: [],
+  } as unknown as MailMessage;
+}
+
+const counts: InboxCounts = {
+  views: { all_unread: 0, today: 0, today_unread: 0, pending: 0, sent_waiting: 0 },
+  roles: [],
+  ungrouped_unread: 0,
+  mailboxes: [{ mailbox_id: mailbox.id, unread: 0 }],
+  today_starts_at: '2026-11-20T00:00:00Z',
+  today_ends_at: '2026-11-21T00:00:00Z',
+  triage: null,
+};
+
+const LIST_URL = '/mail?org=10&box=118&q=invoice';
+
+/**
+ * The whole inbox, entered through `InboxWorkspace`, with only the network and the browser's
+ * layout and history replaced. jsdom has no layout: rows sit 50px apart in a 600px pane, and a
+ * pane whose list is covered by an open mail on a narrow screen (`display: none`) reads 0.
+ */
+describe('inbox workspace on a phone', () => {
+  const offsets = new WeakMap<Element, number>();
+  const covered = (element: Element) =>
+    element.hasAttribute('data-scroll-pane') &&
+    media.narrow &&
+    new URLSearchParams(window.location.search).has('open');
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+
+  beforeAll(async () => {
+    await import('@/features/mailbox/components/inbox-reading-pane');
+  });
+
+  beforeEach(() => {
+    history.push.mockClear();
+    history.replace.mockClear();
+    history.back.mockClear();
+    history.reset(LIST_URL);
+    media.narrow = true;
+    media.listeners.clear();
+    vi.mocked(window.matchMedia).mockImplementation(
+      query =>
+        ({
+          get matches() {
+            return media.narrow;
+          },
+          media: query,
+          addEventListener: (_type: string, listener: () => void) => media.listeners.add(listener),
+          removeEventListener: (_type: string, listener: () => void) =>
+            media.listeners.delete(listener),
+        }) as unknown as MediaQueryList
+    );
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get(this: Element) {
+        if (covered(this)) offsets.set(this, 0);
+        return offsets.get(this) ?? 0;
+      },
+      set(this: Element, value: number) {
+        if (!covered(this)) offsets.set(this, Math.max(0, value));
+      },
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const box = (top: number, height: number, inset = 0) =>
+        ({
+          top,
+          bottom: top + height,
+          height,
+          left: inset,
+          right: 400 - inset,
+          width: 400 - 2 * inset,
+          x: inset,
+          y: top,
+        }) as DOMRect;
+      const container = this.closest<HTMLElement>('[data-scroll-pane]');
+      if (this.dataset.rowId !== undefined && container) {
+        const index = Array.from(container.querySelectorAll('[data-row-id]')).indexOf(this);
+        return box(index * ROW_HEIGHT - container.scrollTop, ROW_HEIGHT, ROW_INSET);
+      }
+      return box(0, this.hasAttribute('data-scroll-pane') ? PANE_HEIGHT : 0);
+    });
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (x: number, y: number) => {
+        if (x < ROW_INSET || x > 400 - ROW_INSET) return null;
+        const container = document.querySelector<HTMLElement>('[data-scroll-pane]');
+        const rows = container ? Array.from(container.querySelectorAll('[data-row-id]')) : [];
+        return rows[Math.floor((y + (container?.scrollTop ?? 0)) / ROW_HEIGHT)] ?? null;
+      },
+    });
+
+    const ids = rowIds(1, 40);
+    vi.spyOn(mailboxService, 'list').mockResolvedValue([mailbox]);
+    vi.spyOn(mailboxService, 'domains').mockResolvedValue([]);
+    vi.spyOn(mailboxService, 'listRoles').mockResolvedValue([]);
+    vi.spyOn(mailboxService, 'listInbox').mockResolvedValue({
+      items: ids.map(inboxRow),
+      meta: { per_page: 50, has_more: false, next_cursor: null },
+    });
+    vi.spyOn(mailboxService, 'inboxCounts').mockResolvedValue(counts);
+    vi.spyOn(mailboxService, 'getThread').mockImplementation(
+      async (_orgId, _mailboxId, messageId: number) => [message(messageId)]
+    );
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'elementFromPoint');
+    if (original) Object.defineProperty(Element.prototype, 'scrollTop', original);
+    vi.restoreAllMocks();
+  });
+
+  async function renderInbox() {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <NextIntlClientProvider
+          locale="en-US"
+          timeZone="UTC"
+          messages={messages as unknown as AbstractIntlMessages}
+        >
+          <InboxWorkspace />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByRole('option', { name: /Subject 1\b/u });
+  }
+  const openMail = async (id: number) => {
+    fireEvent.click(
+      screen.getByRole('option', { name: new RegExp(`Subject ${String(id)}\\b`, 'u') })
+    );
+    await screen.findByText(`Body ${String(id)}`);
+  };
+
+  it('returns to the scrolled list by the page button and by the browser, one entry per visit', async () => {
+    await renderInbox();
+    for (let trip = 0; trip < 3; trip += 1) {
+      scrollTo(500);
+      await openMail(12);
+      // One history entry for the mail, and the search stays in the address.
+      expect(history.push).toHaveBeenCalledTimes(trip + 1);
+      expect(history.stack.entries).toHaveLength(2);
+      expect(window.location.search).toBe('?org=10&box=118&q=invoice&open=12');
+
+      if (trip % 2 === 0) fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+      else browserBack();
+      await waitFor(() => expect(window.location.search).toBe('?org=10&box=118&q=invoice'));
+      expect(history.stack.index).toBe(0);
+      expect(Math.abs(pane().scrollTop - 500)).toBeLessThanOrEqual(1);
+    }
+    expect(history.replace).not.toHaveBeenCalled();
+  });
+
+  it('keeps stepping between mails inside the one entry', async () => {
+    await renderInbox();
+    scrollTo(300);
+    await openMail(7);
+    fireEvent.click(screen.getByRole('button', { name: /Next/u }));
+    await screen.findByText('Body 8');
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(history.stack.entries).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    await waitFor(() => expect(window.location.search).not.toContain('open='));
+    expect(history.stack.index).toBe(0);
+    expect(Math.abs(pane().scrollTop - 300)).toBeLessThanOrEqual(1);
+  });
+
+  it('shows a different search from the top, not at the previous position', async () => {
+    await renderInbox();
+    scrollTo(400);
+    await openMail(9);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    await waitFor(() => expect(window.location.search).not.toContain('open='));
+    expect(Math.abs(pane().scrollTop - 400)).toBeLessThanOrEqual(1);
+    // The search box changes the address in place, as a router replace does.
+    act(() => history.replace('/mail?org=10&box=118&q=receipt'));
+    await waitFor(() => expect(pane().scrollTop).toBe(0));
+  });
+
+  it('opens and closes in place on a wide screen without touching history', async () => {
+    media.narrow = false;
+    await renderInbox();
+    await openMail(4);
+    expect(history.push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    await waitFor(() => expect(window.location.search).not.toContain('open='));
+    expect(history.back).not.toHaveBeenCalled();
+    expect(history.stack.entries).toHaveLength(1);
   });
 });
