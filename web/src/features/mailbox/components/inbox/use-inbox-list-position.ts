@@ -2,23 +2,20 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-/** Where the list stood: the first visible row and its distance from the top of the pane. */
+/** Where the list stood: the scroll offset, and the first visible row with its offset in the pane. */
 interface ListPosition {
-  anchor: number;
+  scrollTop: number;
+  anchor: number | null;
   offset: number;
-  /** The row ids in list order, to find the nearest row still listed when the anchor left. */
-  order: number[];
 }
 
+/** Distances below the pane's top edge probed for the first visible row, past any gap between rows. */
+const PROBES = [1, 8, 24, 48];
+
 const top = (element: Element) => element.getBoundingClientRect().top;
-const rowId = (row: HTMLElement) => Number(row.dataset.rowId);
 
 function scrollPane(listId: string) {
   return document.getElementById(listId)?.querySelector<HTMLElement>('[data-scroll-pane]') ?? null;
-}
-
-function listedRows(pane: HTMLElement) {
-  return Array.from(pane.querySelectorAll<HTMLElement>('[data-row-id]'));
 }
 
 /**
@@ -28,7 +25,7 @@ function listedRows(pane: HTMLElement) {
  * Only one position is held, for the list being shown: changing the organization, mailbox, or any
  * filter drops it and shows the new list from the top. The position is taken from the scroll pane
  * as it scrolls and as a mail opens (a hidden pane sends no scroll events and has no rows in view)
- * and put back, anchored on the row that was at the top, once the list shows again; focus
+ * and put back, anchored on the row that was at the top (else at the same offset), once the list shows again; focus
  * restoration and `scrollIntoView` run later and leave it alone.
  */
 export function useInboxListPosition({
@@ -44,19 +41,26 @@ export function useInboxListPosition({
 }) {
   const position = useRef<ListPosition | null>(null);
 
+  // Costs a few measurements however many rows are loaded: the row under the pane's top edge is
+  // found by hit testing, not by walking the list.
   const save = useCallback(() => {
     const pane = scrollPane(listId);
     if (!pane) return;
-    const rows = listedRows(pane);
-    // The first row that reaches into the pane.
-    const anchor = rows.find(row => row.getBoundingClientRect().bottom > top(pane));
-    if (anchor) {
-      position.current = {
-        anchor: rowId(anchor),
-        offset: top(anchor) - top(pane),
-        order: rows.map(rowId),
-      };
+    const box = pane.getBoundingClientRect();
+    let anchor: HTMLElement | null = null;
+    for (const probe of PROBES) {
+      anchor =
+        document.elementFromPoint(box.left + box.width / 2, box.top + probe)?.closest<HTMLElement>(
+          '[data-row-id]'
+        ) ?? null;
+      if (anchor && pane.contains(anchor)) break;
+      anchor = null;
     }
+    position.current = {
+      scrollTop: pane.scrollTop,
+      anchor: anchor ? Number(anchor.dataset.rowId) : null,
+      offset: anchor ? top(anchor) - box.top : 0,
+    };
   }, [listId]);
 
   // The list also hides when the window narrows with a mail open, and by then its offset is gone
@@ -76,16 +80,11 @@ export function useInboxListPosition({
     const held = position.current;
     const pane = scrollPane(listId);
     if (hidden || !held || !pane) return;
-    // The anchor, or if it left the list the row that took its place, else the one before it.
-    const at = held.order.indexOf(held.anchor);
-    const near = [...held.order.slice(at), ...held.order.slice(0, at).reverse()];
-    for (const id of near) {
-      const target = pane.querySelector(`[data-row-id="${String(id)}"]`);
-      if (target) {
-        pane.scrollTop += top(target) - top(pane) - held.offset;
-        return;
-      }
-    }
+    // The anchor row keeps its place; when it left the list, the old offset stands.
+    const target =
+      held.anchor === null ? null : pane.querySelector(`[data-row-id="${String(held.anchor)}"]`);
+    if (target) pane.scrollTop += top(target) - top(pane) - held.offset;
+    else pane.scrollTop = held.scrollTop; // the browser keeps it within the list's current height
   }, [hidden, listId]);
 
   // A new listing starts at the top, whatever the previous one had scrolled to.

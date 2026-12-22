@@ -1,7 +1,9 @@
 'use client';
 
+import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, type RefObject } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { ReaderSkeleton } from '@/features/mailbox/components/inbox/inbox-dialogs';
 import type {
   InboxPaneActions,
@@ -56,7 +58,27 @@ export function InboxReadingSection({
       )}
     >
       {openItem ? (
-        <Suspense fallback={<ReaderSkeleton />}>
+        <Suspense
+          fallback={
+            // The page's Back must not wait for the reader's code to load.
+            <div className="relative h-full">
+              <ReaderSkeleton />
+              <div className="absolute inset-x-0 top-0 flex h-[52px] items-center px-3 sm:px-7 lg:hidden">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  icon={<ArrowLeft className="size-4" />}
+                  className="-ml-2 shrink-0"
+                  title={t('actions.back')}
+                  onClick={navigation.onClose}
+                >
+                  {t('actions.back')}
+                </Button>
+              </div>
+            </div>
+          }
+        >
           {/* The reader shows times in the list's zone, so a row and its mail agree. */}
           <MailTimeZoneContext value={timeZone}>
             <InboxReadingPane

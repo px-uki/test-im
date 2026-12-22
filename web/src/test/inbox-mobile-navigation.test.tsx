@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 
+import { InboxReadingSection } from '@/features/mailbox/components/inbox/inbox-reading-section';
 import { InboxList } from '@/features/mailbox/components/inbox-list';
 import { inboxItemSchema } from '@/features/mailbox/schemas';
 import { messages } from '@/i18n/modules';
+import type { InboxReaderNavigation } from '@/features/mailbox/components/inbox-reading-pane';
 import { useInboxListPosition } from '@/features/mailbox/components/inbox/use-inbox-list-position';
 import {
   useInboxMobileNavigation,
@@ -48,6 +50,9 @@ const history = vi.hoisted(() => {
     },
   };
 });
+
+// The reading pane never finishes loading, as while its code is still on the way.
+vi.mock('@/features/mailbox/components/inbox-reading-pane', () => new Promise(() => undefined));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: history.push, replace: history.replace, back: history.back }),
@@ -148,6 +153,35 @@ function Harness({ ids, scope = 'a' }: { ids: number[]; scope?: string }) {
   );
 }
 
+function mailRow() {
+  return inboxItemSchema.parse({
+    id: 5,
+    mailbox_id: 1,
+    direction: 'inbound',
+    status: 'received',
+    from: { address: 'bob@example.com', name: 'Bob' },
+    to: ['me@example.com'],
+    cc: [],
+    subject: 'Subject 5',
+    read: true,
+    failure_code: '',
+    queued_reason: null,
+    last_event: '',
+    attachment_count: 0,
+    template_id: null,
+    created_at: '2026-11-20T09:00:00Z',
+    placement: 'default',
+    folder_id: null,
+    label_ids: [],
+    starred: false,
+    thread_id: 5,
+    trashed_at: null,
+    mailbox_address: 'me@example.com',
+    role_id: null,
+    snippet: 'Snippet 5',
+      });
+}
+
 function pane() {
   return document.querySelector<HTMLElement>('[data-scroll-pane]')!;
 }
@@ -206,7 +240,19 @@ describe('inbox mobile navigation', () => {
       return box(0, this.dataset.scrollPane === undefined ? 0 : PANE_HEIGHT);
     });
   });
+  // jsdom has no hit testing: the row under a point, at the rows' 50px spacing.
+  beforeEach(() => {
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (_x: number, y: number) => {
+        const container = document.querySelector<HTMLElement>('[data-scroll-pane]');
+        const rows = container ? Array.from(container.querySelectorAll('[data-row-id]')) : [];
+        return rows[Math.floor((y + (container?.scrollTop ?? 0)) / ROW_HEIGHT)] ?? null;
+      },
+    });
+  });
   afterEach(() => {
+    Reflect.deleteProperty(document, 'elementFromPoint');
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -281,6 +327,23 @@ describe('inbox mobile navigation', () => {
     expect(pane().scrollTop).toBe(0);
   });
 
+  it('returns to the scroll offset when every listed row was replaced during the visit', () => {
+    const { rerender } = render(<Harness ids={rowIds(1, 60)} />);
+    scrollTo(500);
+    fireEvent.click(screen.getByRole('button', { name: 'open 12' }));
+    rerender(<Harness ids={rowIds(101, 160)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(Math.abs(pane().scrollTop - 500)).toBeLessThanOrEqual(1);
+  });
+
+  it('records only a few measurements per scroll, however many rows are loaded', () => {
+    render(<Harness ids={rowIds(1, 500)} />);
+    const measure = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+    measure.mockClear();
+    scrollTo(5000);
+    expect(measure.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+
   it('replaces the address on a wide screen and closes without leaving the page entry', () => {
     media.narrow = false;
     render(<Harness ids={rowIds(1, 40)} />);
@@ -321,34 +384,39 @@ describe('inbox mobile navigation', () => {
   });
 });
 
+describe('inbox reading section while the reader loads', () => {
+  it('already offers the page Back button', () => {
+    const onClose = vi.fn();
+    render(
+      <NextIntlClientProvider
+        locale="en-US"
+        timeZone="UTC"
+        messages={messages as unknown as AbstractIntlMessages}
+      >
+        <InboxReadingSection
+          openItem={mailRow()}
+          openMailbox={null}
+          timeZone="UTC"
+          externalProvider={null}
+          roleName={null}
+          navigation={{ onClose } as unknown as InboxReaderNavigation}
+          onUnavailable={() => undefined}
+          actionsRef={{ current: null }}
+          triageEnabled={false}
+          triageMenuOpen={false}
+          onTriageMenuOpenChange={() => undefined}
+          onUseTriageDraft={() => undefined}
+        />
+      </NextIntlClientProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('inbox list focus on return', () => {
   it('puts focus back on the row without scrolling the list', () => {
-    const row = inboxItemSchema.parse({
-      id: 5,
-      mailbox_id: 1,
-      direction: 'inbound',
-      status: 'received',
-      from: { address: 'bob@example.com', name: 'Bob' },
-      to: ['me@example.com'],
-      cc: [],
-      subject: 'Subject 5',
-      read: true,
-      failure_code: '',
-      queued_reason: null,
-      last_event: '',
-      attachment_count: 0,
-      template_id: null,
-      created_at: '2026-11-20T09:00:00Z',
-      placement: 'default',
-      folder_id: null,
-      label_ids: [],
-      starred: false,
-      thread_id: 5,
-      trashed_at: null,
-      mailbox_address: 'me@example.com',
-      role_id: null,
-      snippet: 'Snippet 5',
-    });
+    const row = mailRow();
     const list = (selectedId: number | null) => (
       <NextIntlClientProvider
         locale="en-US"

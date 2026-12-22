@@ -256,6 +256,7 @@ for (const width of [390, 768]) {
       el.scrollTop = Math.min(200, el.scrollHeight - el.clientHeight);
     });
     const before = await scroller.evaluate(el => el.scrollTop);
+    expect(before, 'the list actually scrolled').toBeGreaterThan(0);
 
     for (const via of ['button', 'browser', 'button']) {
       await page.getByRole('option').nth(2).click();
