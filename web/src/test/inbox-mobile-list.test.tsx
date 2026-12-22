@@ -36,7 +36,7 @@ function row(id: number, read: boolean): InboxItem {
   });
 }
 
-function renderList(items: InboxItem[]) {
+function renderList(items: InboxItem[], showMailbox = false) {
   return render(
     <NextIntlClientProvider
       locale="en-US"
@@ -54,6 +54,7 @@ function renderList(items: InboxItem[]) {
         onLoadMore={() => undefined}
         hasMore={false}
         onQuickAction={() => undefined}
+        showMailbox={showMailbox}
       />
     </NextIntlClientProvider>
   );
@@ -95,5 +96,19 @@ describe('inbox mobile list rows', () => {
     const time = screen.getByRole('option').querySelector('time');
     expect(time?.className).not.toMatch(/(^|\s)group-hover\/row:opacity-0/u);
     expect(time).toHaveClass('lg:group-hover/row:opacity-0');
+  });
+
+  it('gives phone quick actions 44px touch targets', () => {
+    renderList([row(1, false)]);
+    const group = screen.getByRole('group', { name: /Subject 1/u });
+    expect(group).toHaveClass('max-lg:[&_button]:size-11');
+  });
+
+  it('keeps the mailbox filter in flow on phones so it cannot overlap the actions', () => {
+    renderList([row(1, false)], true);
+    const option = screen.getByRole('option');
+    expect(option).toHaveClass('pb-6', 'max-lg:pb-2');
+    const filter = screen.getByRole('button', { name: /me@example\.com/u });
+    expect(filter).toHaveClass('absolute', 'max-lg:static', 'max-lg:min-h-11');
   });
 });

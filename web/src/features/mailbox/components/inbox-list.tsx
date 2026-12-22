@@ -459,7 +459,7 @@ export function InboxList({
                 tabIndex={item.id === focusable ? 0 : -1}
                 className={cn(
                   'group relative flex cursor-pointer items-start gap-2.5 overflow-hidden rounded-[11px] px-3 py-2 transition-[background-color] duration-[120ms] focus-ring motion-reduce:transition-none',
-                  showMailbox && 'pb-6',
+                  showMailbox && 'pb-6 max-lg:pb-2',
                   unread &&
                     'before:absolute before:inset-y-2 before:left-0 before:w-[2.5px] before:rounded-r-full before:bg-text-main',
                   checked ? 'bg-brand-subtle' : selected ? 'bg-row-selected' : 'hover:bg-row-hover'
@@ -611,7 +611,7 @@ export function InboxList({
                   aria-label={t('inbox.quickActions.label', { subject })}
                   onClick={event => event.stopPropagation()}
                   className={cn(
-                    'absolute top-1 right-2 z-10 flex max-lg:static max-lg:justify-end max-lg:bg-transparent max-lg:px-3 max-lg:pb-1 max-lg:opacity-100 items-center gap-0.5 rounded-md bg-row-hover px-0.5 opacity-0 group-has-[[aria-selected=true]]/row:bg-row-selected group-has-[[data-checked]]/row:bg-brand-subtle transition-opacity duration-[120ms] group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none',
+                    'absolute top-1 right-2 z-10 flex max-lg:[&_button]:size-11 max-lg:static max-lg:justify-end max-lg:bg-transparent max-lg:px-3 max-lg:pb-1 max-lg:opacity-100 items-center gap-0.5 rounded-md bg-row-hover px-0.5 opacity-0 group-has-[[aria-selected=true]]/row:bg-row-selected group-has-[[data-checked]]/row:bg-brand-subtle transition-opacity duration-[120ms] group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none',
                     snoozeOpen && 'opacity-100'
                   )}
                 >
@@ -678,7 +678,7 @@ export function InboxList({
                   title={t('inbox.filterMailbox', { address: item.mailbox_address })}
                   aria-label={t('inbox.filterMailbox', { address: item.mailbox_address })}
                   onClick={() => onFilterMailbox(item.mailbox_id)}
-                  className="absolute bottom-1 left-[44px] inline-flex h-5 max-w-[calc(100%-3.5rem)] items-center gap-1 rounded-md px-1.5 text-[11px] text-text-muted focus-ring hover:bg-blue-50 hover:text-blue-800 focus-visible:text-blue-800 motion-safe:transition-colors dark:hover:bg-blue-950 dark:hover:text-blue-200 dark:focus-visible:text-blue-200"
+                  className="absolute bottom-1 left-[44px] inline-flex h-5 max-w-[calc(100%-3.5rem)] items-center max-lg:static max-lg:mb-1 max-lg:ml-[44px] max-lg:min-h-11 max-lg:max-w-[calc(100%-3.5rem)] gap-1 rounded-md px-1.5 text-[11px] text-text-muted focus-ring hover:bg-blue-50 hover:text-blue-800 focus-visible:text-blue-800 motion-safe:transition-colors dark:hover:bg-blue-950 dark:hover:text-blue-200 dark:focus-visible:text-blue-200"
                 >
                   <Inbox className="size-3 shrink-0" aria-hidden="true" />
                   <span className="truncate">{item.mailbox_address}</span>
