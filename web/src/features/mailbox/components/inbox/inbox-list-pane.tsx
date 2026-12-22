@@ -23,7 +23,6 @@ import {
   type filterParams,
   type InboxUrlState,
 } from '@/features/mailbox/components/inbox/inbox-url';
-import { InboxBulkBar } from '@/features/mailbox/components/inbox/inbox-bulk-bar';
 import type {
   InboxBulkAction,
   InboxQuickAction,
@@ -50,6 +49,10 @@ import { resolveMailboxErrorKey } from '@/features/mailbox/utils/mailbox-error';
 import { useT } from '@/i18n';
 import { cn } from '@/utils';
 
+// The bulk bar appears only once rows are selected, so it loads on demand.
+const InboxBulkBar = lazy(async () => ({
+  default: (await import('@/features/mailbox/components/inbox/inbox-bulk-bar')).InboxBulkBar,
+}));
 // The triage tabs load only for an organization with AI triage on.
 const InboxTriageTabs = lazy(async () => ({
   default: (await import('@/features/mailbox/components/inbox-triage')).InboxTriageTabs,
@@ -335,16 +338,18 @@ export function InboxListPane({
         </Suspense>
       ) : null}
       {selectedItems.length > 0 && onToggleSelectAll && onClearSelection && onBulkAction ? (
-        <InboxBulkBar
-          selectedItems={selectedItems}
-          totalCount={rows.length}
-          sendable={sendableIds}
-          view={urlState.view}
-          busy={bulkPending}
-          onToggleAll={onToggleSelectAll}
-          onClear={onClearSelection}
-          onAction={onBulkAction}
-        />
+        <Suspense fallback={null}>
+          <InboxBulkBar
+            selectedItems={selectedItems}
+            totalCount={rows.length}
+            sendable={sendableIds}
+            view={urlState.view}
+            busy={bulkPending}
+            onToggleAll={onToggleSelectAll}
+            onClear={onClearSelection}
+            onAction={onBulkAction}
+          />
+        </Suspense>
       ) : null}
       <div data-scroll-pane className="min-h-0 flex-1 overflow-y-auto">
         {list}

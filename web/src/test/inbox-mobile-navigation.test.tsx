@@ -16,6 +16,7 @@ import {
 } from '@/features/mailbox/components/inbox/use-inbox-mobile-navigation';
 
 const ROW_HEIGHT = 50;
+const ROW_INSET = 12;
 const PANE_HEIGHT = 600;
 
 /** A history stack behind a router whose push, replace, and back stay apart, as in Next.js. */
@@ -221,21 +222,22 @@ describe('inbox mobile navigation', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement
     ) {
-      const box = (top: number, height: number) =>
+      // The pane is 400px wide and its rows sit inside the list's 12px side padding.
+      const box = (top: number, height: number, inset = 0) =>
         ({
           top,
           bottom: top + height,
           height,
-          left: 0,
-          right: 0,
-          width: 0,
-          x: 0,
+          left: inset,
+          right: 400 - inset,
+          width: 400 - 2 * inset,
+          x: inset,
           y: top,
         }) as DOMRect;
       const container = this.closest<HTMLElement>('[data-scroll-pane]');
       if (this.dataset.rowId !== undefined && container) {
         const index = Array.from(container.querySelectorAll('[data-row-id]')).indexOf(this);
-        return box(index * ROW_HEIGHT - container.scrollTop, ROW_HEIGHT);
+        return box(index * ROW_HEIGHT - container.scrollTop, ROW_HEIGHT, ROW_INSET);
       }
       return box(0, this.dataset.scrollPane === undefined ? 0 : PANE_HEIGHT);
     });
@@ -244,7 +246,9 @@ describe('inbox mobile navigation', () => {
   beforeEach(() => {
     Object.defineProperty(document, 'elementFromPoint', {
       configurable: true,
-      value: (_x: number, y: number) => {
+      value: (x: number, y: number) => {
+        // Only the rows are hit; the list's side padding is not a row.
+        if (x < ROW_INSET || x > 400 - ROW_INSET) return null;
         const container = document.querySelector<HTMLElement>('[data-scroll-pane]');
         const rows = container ? Array.from(container.querySelectorAll('[data-row-id]')) : [];
         return rows[Math.floor((y + (container?.scrollTop ?? 0)) / ROW_HEIGHT)] ?? null;

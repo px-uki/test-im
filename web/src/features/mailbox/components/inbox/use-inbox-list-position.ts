@@ -5,8 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 /** Where the list stood: the scroll offset, and the first visible row's id with its offset in the pane. */
 type ListPosition = [scrollTop: number, anchor: string | undefined, offset: number];
 
-/** Distance inside the pane's top left corner probed for the first visible row. */
-const PROBE = 1;
+/** Distances below the pane's top edge probed for the first visible row (rows are separated by a gap). */
+const PROBES = [1, 4, 8];
 
 const top = (element: Element) => element.getBoundingClientRect().top;
 
@@ -43,9 +43,12 @@ export function useInboxListPosition({
     const pane = scrollPane(listId);
     if (!pane) return;
     const box = pane.getBoundingClientRect();
-    const row = document
-      .elementFromPoint(box.left + PROBE, box.top + PROBE)
-      ?.closest<HTMLElement>('[data-row-id]');
+    // Probe the pane's horizontal middle: the list has side padding, so its edge is no row.
+    const row = PROBES.map(dy =>
+      document
+        .elementFromPoint(box.left + box.width / 2, box.top + dy)
+        ?.closest<HTMLElement>('[data-row-id]')
+    ).find(Boolean);
     position.current = [pane.scrollTop, row?.dataset.rowId, row ? top(row) - box.top : 0];
   }, [listId]);
 
