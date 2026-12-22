@@ -1959,6 +1959,19 @@ describe('unified inbox', () => {
     expect(screen.queryByRole('button', { name: 'Back to list' })).not.toBeInTheDocument();
   });
 
+  it('opening a mail and going back never calls send', async () => {
+    const send = vi.spyOn(mailboxService, 'send');
+    window.history.replaceState(null, '', '/console/mailboxes');
+    renderRoute();
+
+    fireEvent.click(await screen.findByRole('option', { name: /Invoice/u }));
+    expect(await screen.findByRole('button', { name: 'Back to list' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    expect(screen.queryByRole('button', { name: 'Back to list' })).not.toBeInTheDocument();
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
   // Issue #74: a sent message is from the mailbox, to the people it was sent to.
   it('reading a sent message names the mailbox as sender and shows its real recipients', async () => {
     const sent = {
