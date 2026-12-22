@@ -409,7 +409,10 @@ describe('inbox reading section while the reader loads', () => {
         />
       </NextIntlClientProvider>
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    const back = screen.getByRole('button', { name: 'Back to list' });
+    // A phone's main touch target is at least 44 CSS px (min-h-11 = 2.75rem).
+    expect(back.className).toContain('min-h-11');
+    fireEvent.click(back);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

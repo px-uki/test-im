@@ -2,15 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-/** Where the list stood: the scroll offset, and the first visible row with its offset in the pane. */
-interface ListPosition {
-  scrollTop: number;
-  anchor: number | null;
-  offset: number;
-}
+/** Where the list stood: the scroll offset, and the first visible row's id with its offset in the pane. */
+type ListPosition = [scrollTop: number, anchor: string | undefined, offset: number];
 
-/** Distances below the pane's top edge probed for the first visible row, past any gap between rows. */
-const PROBES = [1, 8, 24, 48];
+/** Distance inside the pane's top left corner probed for the first visible row. */
+const PROBE = 1;
 
 const top = (element: Element) => element.getBoundingClientRect().top;
 
@@ -47,20 +43,10 @@ export function useInboxListPosition({
     const pane = scrollPane(listId);
     if (!pane) return;
     const box = pane.getBoundingClientRect();
-    let anchor: HTMLElement | null = null;
-    for (const probe of PROBES) {
-      anchor =
-        document.elementFromPoint(box.left + box.width / 2, box.top + probe)?.closest<HTMLElement>(
-          '[data-row-id]'
-        ) ?? null;
-      if (anchor && pane.contains(anchor)) break;
-      anchor = null;
-    }
-    position.current = {
-      scrollTop: pane.scrollTop,
-      anchor: anchor ? Number(anchor.dataset.rowId) : null,
-      offset: anchor ? top(anchor) - box.top : 0,
-    };
+    const row = document
+      .elementFromPoint(box.left + PROBE, box.top + PROBE)
+      ?.closest<HTMLElement>('[data-row-id]');
+    position.current = [pane.scrollTop, row?.dataset.rowId, row ? top(row) - box.top : 0];
   }, [listId]);
 
   // The list also hides when the window narrows with a mail open, and by then its offset is gone
@@ -68,9 +54,7 @@ export function useInboxListPosition({
   useEffect(() => {
     // Scroll events do not bubble; capturing reaches the pane even before it exists. They come at
     // most once a frame.
-    const onScroll = (event: Event) => {
-      if (event.target === scrollPane(listId)) save();
-    };
+    const onScroll = (event: Event) => event.target === scrollPane(listId) && save();
     document.addEventListener('scroll', onScroll, true);
     return () => document.removeEventListener('scroll', onScroll, true);
   }, [listId, save]);
@@ -81,10 +65,9 @@ export function useInboxListPosition({
     const pane = scrollPane(listId);
     if (hidden || !held || !pane) return;
     // The anchor row keeps its place; when it left the list, the old offset stands.
-    const target =
-      held.anchor === null ? null : pane.querySelector(`[data-row-id="${String(held.anchor)}"]`);
-    if (target) pane.scrollTop += top(target) - top(pane) - held.offset;
-    else pane.scrollTop = held.scrollTop; // the browser keeps it within the list's current height
+    const target = held[1] && pane.querySelector(`[data-row-id="${held[1]}"]`);
+    if (target) pane.scrollTop += top(target) - top(pane) - held[2];
+    else pane.scrollTop = held[0]; // the browser keeps it within the list's current height
   }, [hidden, listId]);
 
   // A new listing starts at the top, whatever the previous one had scrolled to.

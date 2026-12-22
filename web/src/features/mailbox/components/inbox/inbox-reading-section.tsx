@@ -1,6 +1,5 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, type RefObject } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -52,7 +51,7 @@ export function InboxReadingSection({
       aria-label={t('inbox.readingPane')}
       data-reading-pane=""
       className={cn(
-        'my-2.5 mr-2.5 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border-main bg-bg-surface max-md:ml-2.5',
+        'relative my-2.5 mr-2.5 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border-main bg-bg-surface max-md:ml-2.5',
         'lg:rounded-l-none lg:border-l-0',
         !openItem && 'max-lg:hidden'
       )}
@@ -61,22 +60,16 @@ export function InboxReadingSection({
         <Suspense
           fallback={
             // The page's Back must not wait for the reader's code to load.
-            <div className="relative h-full">
+            <>
               <ReaderSkeleton />
-              <div className="absolute inset-x-0 top-0 flex h-[52px] items-center px-3 sm:px-7 lg:hidden">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  icon={<ArrowLeft className="size-4" />}
-                  className="-ml-2 shrink-0"
-                  title={t('actions.back')}
-                  onClick={navigation.onClose}
-                >
-                  {t('actions.back')}
-                </Button>
-              </div>
-            </div>
+              <Button
+                variant="ghost"
+                className="absolute top-1 left-1 min-h-11 lg:hidden"
+                onClick={navigation.onClose}
+              >
+                {t('actions.back')}
+              </Button>
+            </>
           }
         >
           {/* The reader shows times in the list's zone, so a row and its mail agree. */}

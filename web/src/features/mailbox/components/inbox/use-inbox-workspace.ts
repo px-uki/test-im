@@ -372,7 +372,7 @@ export function useInboxWorkspace({
   const narrow = useNarrowViewport();
   const savePosition = useInboxListPosition({
     listId,
-    scope: scopeKey + timeZone + String(organizationId),
+    scope: `${scopeKey}${timeZone}${organizationId}`,
     hidden: narrow && openItem !== null,
   });
   const { openRow, closeRow } = useInboxMobileNavigation({

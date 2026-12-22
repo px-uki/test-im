@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { OPEN_PARAM } from '@/features/mailbox/components/inbox/inbox-url';
 
 /** Below the 1024px (`lg`) breakpoint the list and the open mail take turns on one screen. */
-export const NARROW_QUERY = '(max-width: 1023.98px)';
+export const NARROW_QUERY = '(width < 1024px)';
 
 const narrowQuery = () => window.matchMedia(NARROW_QUERY);
 
@@ -50,16 +50,14 @@ export function useInboxMobileNavigation({
 
   // Back, or any other way to the list, ends it.
   useEffect(() => {
-    if (openId === null) added.current = false;
+    added.current &&= openId !== null;
   }, [openId]);
 
   const openRow = (id: number) => {
-    const fromList = narrow && openId === null;
-    if (fromList) {
-      savePosition();
-      added.current = true;
-    }
-    changeParams(next => next.set(OPEN_PARAM, String(id)), { push: fromList });
+    const push = narrow && openId === null;
+    if (push) savePosition();
+    added.current ||= push;
+    changeParams(next => next.set(OPEN_PARAM, String(id)), { push });
   };
 
   const closeRow = () => {
