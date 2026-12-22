@@ -228,6 +228,8 @@ export function useInboxWorkspace({
   // The router updates `window.location` only after it commits, so changes made in one task (a
   // search that also sets filters) build on each other here instead of on the stale URL.
   const pendingParams = useRef<URLSearchParams | null>(null);
+  /** Ends the tap lock of a push on its way; set by the mobile navigation below. */
+  const unlockPush = useRef<() => void>(() => undefined);
   const replaceParams = useCallback(
     (change: (next: URLSearchParams) => void, { push = false }: { push?: boolean } = {}) => {
       const next = pendingParams.current ?? new URLSearchParams(window.location.search);
@@ -240,6 +242,8 @@ export function useInboxWorkspace({
       change(next);
       const query = next.toString();
       const url = query ? `${pathname}?${query}` : pathname;
+      // A replace supersedes a push that has not committed, whatever asked for it.
+      if (!push) unlockPush.current();
       router[push ? 'push' : 'replace'](url, { scroll: false });
     },
     [pathname, router]
@@ -375,13 +379,16 @@ export function useInboxWorkspace({
     scope: `${scopeKey}${timeZone}${organizationId}`,
     hidden: narrow && openItem !== null,
   });
-  const { openRow, closeRow } = useInboxMobileNavigation({
+  const { openRow, closeRow, unlock } = useInboxMobileNavigation({
     openId: openItem?.id ?? null,
     narrow,
     scope: `${scopeKey}${timeZone}${organizationId}`,
     changeParams: replaceParams,
     savePosition,
   });
+  useEffect(() => {
+    unlockPush.current = unlock;
+  }, [unlock]);
   const setOpenParam = (id: number | null) =>
     replaceParams(next => {
       if (id === null) next.delete(OPEN_PARAM);

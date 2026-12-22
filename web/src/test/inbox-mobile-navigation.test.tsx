@@ -904,6 +904,50 @@ describe('inbox workspace on a phone', () => {
     await waitFor(() => expect(pane().scrollTop).toBe(0));
   });
 
+  describe.each([
+    [
+      're-selecting the current All tab',
+      async () => void fireEvent.click(screen.getByRole('tab', { name: /^All/u })),
+    ],
+    ['a search change', async () => act(() => history.replace('/mail?org=10&box=118&q=receipt'))],
+    [
+      'a filter change',
+      async () => void fireEvent.click(screen.getByRole('tab', { name: /^Unread/u })),
+    ],
+    [
+      'a tap on a different mail',
+      async () => void fireEvent.click(screen.getByRole('option', { name: /Subject 7\b/u })),
+    ],
+  ])('when %s cancels a push that has not committed', (name, cancel) => {
+    it('lets a later tap open a mail', async () => {
+      await renderInbox();
+      history.pending.hold = true;
+      fireEvent.click(screen.getByRole('option', { name: /Subject 3\b/u }));
+      expect(history.push).toHaveBeenCalledTimes(1);
+      await cancel();
+      history.pending.hold = false;
+      history.pending.url = null;
+      await screen.findByRole('option', { name: /Subject 9\b/u });
+      const tap = () => fireEvent.click(screen.getByRole('option', { name: /Subject 9\b/u }));
+      if (name === 'a tap on a different mail') {
+        // Ignored while the first push is on its way; the lock's timeout frees it if that never ends.
+        await waitFor(
+          () => {
+            tap();
+            expect(window.location.search).toContain('open=9');
+          },
+          { timeout: 4000, interval: 100 }
+        );
+      } else {
+        tap();
+        expect(window.location.search).toContain('open=9');
+      }
+      await screen.findByText('Body 9');
+      fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+      await waitFor(() => expect(window.location.search).not.toContain('open='));
+    });
+  });
+
   /** Opens a mail whose reader never settles or fails, then returns by each route. */
   async function returnFromStuckDetail() {
     await renderInbox();
