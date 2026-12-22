@@ -35,11 +35,14 @@ type ChangeParams = (change: (next: URLSearchParams) => void, options?: { push?:
 export function useInboxMobileNavigation({
   openId,
   narrow,
+  scope,
   changeParams,
   savePosition,
 }: {
   openId: number | null;
   narrow: boolean;
+  /** Identifies the list; a change replaces the address and cancels a push still on its way. */
+  scope: string;
   changeParams: ChangeParams;
   /** Takes the list's scroll position just before the list hides. */
   savePosition: () => void;
@@ -50,11 +53,12 @@ export function useInboxMobileNavigation({
   /** A push is on its way and the address has not shown it yet; a second tap must not add another. */
   const pushing = useRef(false);
 
-  // Back, or any other way to the list, ends it.
+  // Back, or any other way to the list, ends it. A new list scope does too: its replace cancels a
+  // push that has not committed, so `openId` never changes and the tap lock would stay set.
   useEffect(() => {
     added.current &&= openId !== null;
     pushing.current = false;
-  }, [openId]);
+  }, [openId, scope]);
 
   const openRow = (id: number) => {
     // A second navigation sent before the first commits supersedes it, and a replace then

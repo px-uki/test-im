@@ -35,15 +35,23 @@ const history = vi.hoisted(() => {
     window.history.replaceState(null, '', stack.entries[stack.index]);
     for (const listener of listeners) listener();
   };
+  /** While set, a push waits uncommitted and any later replace cancels it, as in Next.js. */
+  const pending = { hold: false, url: null as string | null };
   return {
     listeners,
     stack,
+    pending,
     push: vi.fn((url: string) => {
+      if (pending.hold) {
+        pending.url = url;
+        return;
+      }
       stack.entries = [...stack.entries.slice(0, stack.index + 1), url];
       stack.index += 1;
       show();
     }),
     replace: vi.fn((url: string) => {
+      pending.url = null;
       stack.entries[stack.index] = url;
       show();
     }),
@@ -53,6 +61,8 @@ const history = vi.hoisted(() => {
       show();
     }),
     reset(url: string) {
+      pending.hold = false;
+      pending.url = null;
       stack.entries = [url];
       stack.index = 0;
       window.history.replaceState(null, '', url);
@@ -194,6 +204,7 @@ function Harness({
   const { openRow, closeRow } = useInboxMobileNavigation({
     openId,
     narrow,
+    scope,
     savePosition,
     changeParams: (change, { push = false } = {}) => {
       const next = new URLSearchParams(window.location.search);
@@ -430,6 +441,25 @@ describe('inbox mobile navigation', () => {
     expect(history.push).toHaveBeenCalledTimes(1);
     expect(history.replace).not.toHaveBeenCalled();
     expect(history.stack.entries).toHaveLength(2);
+  });
+
+  it.each([
+    ['search', '/inbox?view=unread&q=other'],
+    ['filter', '/inbox?view=unread&q=invoice&unread=1'],
+  ])('opens a mail again after a %s change cancelled the first open', (_name, url) => {
+    const { rerender } = render(<Harness ids={rowIds(1, 40)} />);
+    history.pending.hold = true;
+    fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+    expect(history.push).toHaveBeenCalledTimes(1);
+    // The list scope changes before the push commits: the router drops the push.
+    act(() => history.replace(url));
+    rerender(<Harness ids={rowIds(1, 40)} scope="b" />);
+    history.pending.hold = false;
+    fireEvent.click(screen.getByRole('button', { name: 'open 4' }));
+    expect(history.push).toHaveBeenCalledTimes(2);
+    expect(window.location.search).toContain('open=4');
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(window.location.search).not.toContain('open=');
   });
 
   it('keeps stepping between mails inside the one entry', () => {

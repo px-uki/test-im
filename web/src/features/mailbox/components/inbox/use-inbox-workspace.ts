@@ -378,6 +378,7 @@ export function useInboxWorkspace({
   const { openRow, closeRow } = useInboxMobileNavigation({
     openId: openItem?.id ?? null,
     narrow,
+    scope: `${scopeKey}${timeZone}${organizationId}`,
     changeParams: replaceParams,
     savePosition,
   });
