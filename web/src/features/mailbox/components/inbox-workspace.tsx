@@ -96,8 +96,8 @@ export function InboxWorkspace() {
 function UnifiedInbox({ canManage, scope }: { canManage: boolean; scope: ReadyScope }) {
   const t = useT('mailbox');
   const { personal } = scope.organization;
-  const state = useInboxWorkspace({ canManage, personal });
   const listId = useId();
+  const state = useInboxWorkspace({ canManage, personal, listId });
 
   const externalDialogs = (
     <ExternalMailboxDialogs
@@ -247,7 +247,7 @@ function UnifiedInbox({ canManage, scope }: { canManage: boolean; scope: ReadySc
             onRefetchInbox={() => void state.inbox.refetch()}
             onSetListing={state.setListing}
             onBox={state.onBox}
-            onOpenRow={state.setOpenParam}
+            onOpenRow={state.openRow}
             onLoadMore={state.loadMore}
             heading={<InboxViewMenu {...state.viewMenu} />}
             headerActions={

@@ -242,3 +242,33 @@ for (const width of [1024, 1440]) {
     }
   });
 }
+
+// Both returns put the list back where it was (R-2). Needs enough mail to scroll the list.
+for (const width of [390, 768]) {
+  test(`the page button and the browser's Back both return to the scrolled list at ${String(width)}px`, async ({
+    page,
+  }) => {
+    await openInbox(page, width);
+    const scroller = page.locator('[data-scroll-pane]');
+    const listUrl = page.url();
+    const historyLength = await page.evaluate(() => window.history.length);
+    await scroller.evaluate(el => {
+      el.scrollTop = Math.min(200, el.scrollHeight - el.clientHeight);
+    });
+    const before = await scroller.evaluate(el => el.scrollTop);
+
+    for (const via of ['button', 'browser', 'button']) {
+      await page.getByRole('option').nth(2).click();
+      await expect(page).toHaveURL(/[?&]open=\d+/u);
+      await expect(page.locator('[data-reading-pane]')).toBeVisible();
+      if (via === 'button') await page.getByRole('button', { name: 'Back', exact: true }).click();
+      else await page.goBack();
+      await expect(page).toHaveURL(listUrl);
+      await expect(page.getByRole('option').first()).toBeVisible();
+      const after = await scroller.evaluate(el => el.scrollTop);
+      expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+    }
+    // Three round trips added no history entries beyond the one the last visit removed.
+    expect(await page.evaluate(() => window.history.length)).toBe(historyLength + 1);
+  });
+}

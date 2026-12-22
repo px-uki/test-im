@@ -35,6 +35,11 @@ import {
   VIEW_PARAM,
 } from '@/features/mailbox/components/inbox/inbox-url';
 import { useInboxActions } from '@/features/mailbox/components/inbox/use-inbox-actions';
+import { useInboxListPosition } from '@/features/mailbox/components/inbox/use-inbox-list-position';
+import {
+  useInboxMobileNavigation,
+  useNarrowViewport,
+} from '@/features/mailbox/components/inbox/use-inbox-mobile-navigation';
 import type {
   InboxPaneActions,
   InboxReaderNavigation,
@@ -85,10 +90,13 @@ const SORT_KEY = 'zmail.mailbox-sort';
 export function useInboxWorkspace({
   canManage,
   personal,
+  listId,
 }: {
   canManage: boolean;
   /** The caller's own space, whose mailboxes are their accounts. */
   personal: boolean;
+  /** The id of the list pane, whose scroll position survives a visit to the open mail. */
+  listId: string;
 }) {
   const t = useT('mailbox');
   const organizationId = useMailOrganizationId();
@@ -213,12 +221,15 @@ export function useInboxWorkspace({
   /** `j` on the last loaded row asked for the next page: that row, whose successor opens next. */
   const [advanceAfter, setAdvanceAfter] = useState<number | null>(null);
 
-  /** Changes the URL state in place; every change of what is listed closes the open row. */
+  /**
+   * Changes the URL state in place (a new history entry only with `push`); every change of what is
+   * listed closes the open row.
+   */
   // The router updates `window.location` only after it commits, so changes made in one task (a
   // search that also sets filters) build on each other here instead of on the stale URL.
   const pendingParams = useRef<URLSearchParams | null>(null);
   const replaceParams = useCallback(
-    (change: (next: URLSearchParams) => void) => {
+    (change: (next: URLSearchParams) => void, { push = false }: { push?: boolean } = {}) => {
       const next = pendingParams.current ?? new URLSearchParams(window.location.search);
       if (pendingParams.current === null) {
         pendingParams.current = next;
@@ -228,7 +239,8 @@ export function useInboxWorkspace({
       }
       change(next);
       const query = next.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      const url = query ? `${pathname}?${query}` : pathname;
+      router[push ? 'push' : 'replace'](url, { scroll: false });
     },
     [pathname, router]
   );
@@ -346,6 +358,29 @@ export function useInboxWorkspace({
   if (listed && listed !== held) setHeld(listed);
   const openItem = listed ?? (held !== null && held.id === openId ? held : null);
 
+  const scopeKey = JSON.stringify([
+    urlState.view,
+    urlState.box,
+    urlState.role,
+    urlState.q,
+    urlState.unread,
+    urlState.attachments,
+    urlState.assignment,
+    urlState.date,
+    urlState.triage,
+  ]);
+  const narrow = useNarrowViewport();
+  const savePosition = useInboxListPosition({
+    listId,
+    scope: scopeKey + String(organizationId),
+    hidden: narrow && openItem !== null,
+  });
+  const { openRow, closeRow } = useInboxMobileNavigation({
+    openId: openItem?.id ?? null,
+    narrow,
+    changeParams: replaceParams,
+    savePosition,
+  });
   const setOpenParam = (id: number | null) =>
     replaceParams(next => {
       if (id === null) next.delete(OPEN_PARAM);
@@ -380,7 +415,7 @@ export function useInboxWorkspace({
       openIndex >= 0 && openIndex < rows.length - 1
         ? () => setOpenParam(rows[openIndex + 1].id)
         : null,
-    onClose: () => setOpenParam(null),
+    onClose: closeRow,
     onReply: (message: MailMessage, typed?: string) =>
       withSender(() => withTypedBody(quotedReplyDraft(message, replyCopy), typed)),
     onReplyAll: (message: MailMessage, typed?: string) =>
@@ -430,17 +465,6 @@ export function useInboxWorkspace({
     setDraft,
     replaceParams,
   });
-  const scopeKey = JSON.stringify([
-    urlState.view,
-    urlState.box,
-    urlState.role,
-    urlState.q,
-    urlState.unread,
-    urlState.attachments,
-    urlState.assignment,
-    urlState.date,
-    urlState.triage,
-  ]);
   const rowActions = useInboxActions({
     organizationId,
     rows,
@@ -549,7 +573,7 @@ export function useInboxWorkspace({
     },
     copilot: copilot.toggleCopilot,
     escape: () => {
-      if (openItem) setOpenParam(null);
+      if (openItem) closeRow();
       else if (rowActions.checkedIds.size > 0) rowActions.clearSelection();
     },
   };
@@ -722,6 +746,7 @@ export function useInboxWorkspace({
     rows,
     openItem,
     setOpenParam,
+    openRow,
     mailboxHref,
     readable,
     openMailbox,

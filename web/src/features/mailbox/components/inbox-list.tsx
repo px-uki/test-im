@@ -413,7 +413,10 @@ export function InboxList({
     const lost =
       active === null || active === document.body || active.closest('[data-reading-pane]') !== null;
     if (!lost) return;
-    list.current?.querySelector<HTMLElement>(`[data-row-id="${String(focusable)}"]`)?.focus();
+    // Without scrolling: the list shows where it was left, and focus must not pull it away.
+    list.current
+      ?.querySelector<HTMLElement>(`[data-row-id="${String(focusable)}"]`)
+      ?.focus({ preventScroll: true });
   }, [selectedId, focusable]);
   /** Enter and Space open the focused row; the arrow keys move between rows. */
   const keyDown = (event: KeyboardEvent<HTMLDivElement>, item: InboxItem) => {

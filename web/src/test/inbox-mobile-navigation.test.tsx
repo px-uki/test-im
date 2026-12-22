@@ -1,0 +1,377 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useId, useLayoutEffect, useSyncExternalStore } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
+
+import { InboxList } from '@/features/mailbox/components/inbox-list';
+import { inboxItemSchema } from '@/features/mailbox/schemas';
+import { messages } from '@/i18n/modules';
+import { useInboxListPosition } from '@/features/mailbox/components/inbox/use-inbox-list-position';
+import {
+  useInboxMobileNavigation,
+  useNarrowViewport,
+} from '@/features/mailbox/components/inbox/use-inbox-mobile-navigation';
+
+const ROW_HEIGHT = 50;
+const PANE_HEIGHT = 600;
+
+/** A history stack behind a router whose push, replace, and back stay apart, as in Next.js. */
+const history = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const stack = { entries: [] as string[], index: 0 };
+  const show = () => {
+    window.history.replaceState(null, '', stack.entries[stack.index]);
+    for (const listener of listeners) listener();
+  };
+  return {
+    listeners,
+    stack,
+    push: vi.fn((url: string) => {
+      stack.entries = [...stack.entries.slice(0, stack.index + 1), url];
+      stack.index += 1;
+      show();
+    }),
+    replace: vi.fn((url: string) => {
+      stack.entries[stack.index] = url;
+      show();
+    }),
+    /** What the router's `back` and the browser's or system's Back both do. */
+    back: vi.fn(() => {
+      stack.index = Math.max(0, stack.index - 1);
+      show();
+    }),
+    reset(url: string) {
+      stack.entries = [url];
+      stack.index = 0;
+      window.history.replaceState(null, '', url);
+    },
+  };
+});
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: history.push, replace: history.replace, back: history.back }),
+}));
+
+/** Media queries the test flips; the width decides which layout the page is in. */
+const media = {
+  narrow: true,
+  listeners: new Set<() => void>(),
+  set(narrow: boolean) {
+    media.narrow = narrow;
+    act(() => {
+      for (const listener of media.listeners) listener();
+    });
+  },
+};
+
+const useSearch = () =>
+  new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
+function subscribe(listener: () => void) {
+  history.listeners.add(listener);
+  return () => history.listeners.delete(listener);
+}
+
+/**
+ * The inbox's list and reader as far as navigation and scrolling go. jsdom has no layout, so the
+ * rows sit 50px apart and a hidden list loses its offset, as a `display: none` pane does.
+ */
+function Harness({ ids, scope = 'a' }: { ids: number[]; scope?: string }) {
+  const listId = useId();
+  const params = useSearch();
+  const narrow = useNarrowViewport();
+  const rawOpen = params.get('open');
+  const openId = rawOpen === null ? null : Number(rawOpen);
+  const open = openId !== null;
+  // Declared before the hooks so that it runs first, as the browser's own change does.
+  useLayoutEffect(() => {
+    const pane = document.getElementById(listId)?.querySelector<HTMLElement>('[data-scroll-pane]');
+    if (!pane) return;
+    pane.dataset.hidden = narrow && open ? 'true' : '';
+    if (narrow && open) pane.scrollTop = 0;
+  });
+  const savePosition = useInboxListPosition({ listId, scope, hidden: narrow && open });
+  const { openRow, closeRow } = useInboxMobileNavigation({
+    openId,
+    narrow,
+    savePosition,
+    changeParams: (change, { push = false } = {}) => {
+      const next = new URLSearchParams(window.location.search);
+      change(next);
+      const query = next.toString();
+      const url = query ? `/inbox?${query}` : '/inbox';
+      if (push) history.push(url);
+      else history.replace(url);
+    },
+  });
+  return (
+    <div>
+      <section id={listId}>
+        <div
+          data-scroll-pane=""
+          ref={pane => {
+            if (!pane || Object.getOwnPropertyDescriptor(pane, 'clientHeight')) return;
+            let top = 0;
+            Object.defineProperty(pane, 'scrollTop', {
+              configurable: true,
+              get: () => top,
+              set: (value: number) => {
+                top = Math.max(0, value);
+              },
+            });
+            Object.defineProperty(pane, 'clientHeight', {
+              configurable: true,
+              get: () => (pane.dataset.hidden ? 0 : PANE_HEIGHT),
+            });
+          }}
+        >
+          {ids.map(id => (
+            <div key={id} role="option" aria-selected={id === openId} data-row-id={id}>
+              <button type="button" onClick={() => openRow(id)}>
+                open {id}
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+      {open ? (
+        <article>
+          <button type="button" onClick={closeRow}>
+            back
+          </button>
+          <button type="button" onClick={() => openRow(openId + 1)}>
+            next
+          </button>
+        </article>
+      ) : null}
+    </div>
+  );
+}
+
+function pane() {
+  return document.querySelector<HTMLElement>('[data-scroll-pane]')!;
+}
+function scrollTo(top: number) {
+  act(() => {
+    pane().scrollTop = top;
+    fireEvent.scroll(pane());
+  });
+}
+function browserBack() {
+  act(() => history.back());
+}
+const rowIds = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => from + index);
+
+describe('inbox mobile navigation', () => {
+  beforeEach(() => {
+    history.push.mockClear();
+    history.replace.mockClear();
+    history.back.mockClear();
+    history.reset('/inbox?view=unread&q=invoice');
+    media.narrow = true;
+    media.listeners.clear();
+    vi.mocked(window.matchMedia).mockImplementation(
+      query =>
+        ({
+          get matches() {
+            return media.narrow;
+          },
+          media: query,
+          addEventListener: (_type: string, listener: () => void) => media.listeners.add(listener),
+          removeEventListener: (_type: string, listener: () => void) =>
+            media.listeners.delete(listener),
+        }) as unknown as MediaQueryList
+    );
+    // Rows 50px apart, the pane at the top of the page.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const box = (top: number, height: number) =>
+        ({
+          top,
+          bottom: top + height,
+          height,
+          left: 0,
+          right: 0,
+          width: 0,
+          x: 0,
+          y: top,
+        }) as DOMRect;
+      const container = this.closest<HTMLElement>('[data-scroll-pane]');
+      if (this.dataset.rowId !== undefined && container) {
+        const index = Array.from(container.querySelectorAll('[data-row-id]')).indexOf(this);
+        return box(index * ROW_HEIGHT - container.scrollTop, ROW_HEIGHT);
+      }
+      return box(0, this.dataset.scrollPane === undefined ? 0 : PANE_HEIGHT);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('opens a mail from the list with one history entry; the page button and the browser both return', () => {
+    render(<Harness ids={rowIds(1, 40)} />);
+    for (let trip = 0; trip < 3; trip += 1) {
+      scrollTo(500);
+      fireEvent.click(screen.getByRole('button', { name: 'open 12' }));
+      expect(history.push).toHaveBeenCalledTimes(trip + 1);
+      expect(window.location.search).toBe('?view=unread&q=invoice&open=12');
+      expect(history.stack.entries).toHaveLength(2);
+      expect(pane().scrollTop).toBe(0);
+
+      if (trip % 2 === 0) fireEvent.click(screen.getByRole('button', { name: 'back' }));
+      else browserBack();
+      expect(window.location.search).toBe('?view=unread&q=invoice');
+      expect(history.stack.index).toBe(0);
+      expect(Math.abs(pane().scrollTop - 500)).toBeLessThanOrEqual(1);
+    }
+    // Neither return left the page: no replace, and the address kept its search and filters.
+    expect(history.replace).not.toHaveBeenCalled();
+  });
+
+  it('keeps stepping between mails inside the one entry', () => {
+    render(<Harness ids={rowIds(1, 40)} />);
+    scrollTo(300);
+    fireEvent.click(screen.getByRole('button', { name: 'open 7' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+    expect(window.location.search).toContain('open=9');
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(history.stack.entries).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(history.stack.index).toBe(0);
+    expect(Math.abs(pane().scrollTop - 300)).toBeLessThanOrEqual(1);
+  });
+
+  it('keeps the visible row in place when mail arrives or leaves during the visit', () => {
+    const { rerender } = render(<Harness ids={rowIds(10, 49)} />);
+    scrollTo(520);
+    fireEvent.click(screen.getByRole('button', { name: 'open 25' }));
+    // Two new mails on top: the row that was first in view is now two rows lower.
+    rerender(<Harness ids={[101, 102, ...rowIds(10, 49)]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(Math.abs(pane().scrollTop - (520 + 2 * ROW_HEIGHT))).toBeLessThanOrEqual(1);
+
+    // The row that was first in view leaves: the one that took its place is.
+    const anchor = Math.floor(pane().scrollTop / ROW_HEIGHT);
+    const ids = [101, 102, ...rowIds(10, 49)];
+    const gone = ids[anchor];
+    const before = pane().scrollTop;
+    fireEvent.click(screen.getByRole('button', { name: `open ${String(ids[anchor + 5])}` }));
+    rerender(<Harness ids={ids.filter(id => id !== gone)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(Math.abs(pane().scrollTop - before)).toBeLessThanOrEqual(1);
+  });
+
+  it('shows a different listing from the top and never reuses the previous position', () => {
+    const { rerender } = render(<Harness ids={rowIds(1, 40)} scope="inbox" />);
+    scrollTo(400);
+    fireEvent.click(screen.getByRole('button', { name: 'open 9' }));
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(pane().scrollTop).toBe(400);
+    rerender(<Harness ids={rowIds(1, 40)} scope="inbox:other-mailbox" />);
+    expect(pane().scrollTop).toBe(0);
+    // The old position is gone too: coming back to the first listing finds no stored offset.
+    scrollTo(0);
+    fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+    rerender(<Harness ids={rowIds(1, 40)} scope="inbox" />);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(pane().scrollTop).toBe(0);
+  });
+
+  it('replaces the address on a wide screen and closes without leaving the page entry', () => {
+    media.narrow = false;
+    render(<Harness ids={rowIds(1, 40)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'open 4' }));
+    expect(history.push).not.toHaveBeenCalled();
+    expect(history.replace).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(history.back).not.toHaveBeenCalled();
+    expect(history.stack.entries).toEqual(['/inbox?view=unread&q=invoice']);
+  });
+
+  it('closes a mail the page was entered on without leaving the mailbox', () => {
+    history.reset('/inbox?view=unread&q=invoice&open=5');
+    render(<Harness ids={rowIds(1, 40)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(history.back).not.toHaveBeenCalled();
+    expect(history.stack.entries).toEqual(['/inbox?view=unread&q=invoice']);
+  });
+
+  it('keeps the position when the window widens and narrows with a mail open', () => {
+    media.narrow = false;
+    render(<Harness ids={rowIds(1, 40)} />);
+    scrollTo(350);
+    fireEvent.click(screen.getByRole('button', { name: 'open 8' }));
+    expect(history.push).not.toHaveBeenCalled();
+    // Narrow: the list hides and loses its offset; wide again: it is where it was.
+    media.set(true);
+    expect(pane().scrollTop).toBe(0);
+    media.set(false);
+    expect(Math.abs(pane().scrollTop - 350)).toBeLessThanOrEqual(1);
+    expect(window.location.search).toContain('open=8');
+    // Narrow again: the same mail is open, and Back (page-closed, nothing added) returns.
+    media.set(true);
+    expect(window.location.search).toContain('open=8');
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(history.stack.index).toBe(0);
+    expect(Math.abs(pane().scrollTop - 350)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('inbox list focus on return', () => {
+  it('puts focus back on the row without scrolling the list', () => {
+    const row = inboxItemSchema.parse({
+      id: 5,
+      mailbox_id: 1,
+      direction: 'inbound',
+      status: 'received',
+      from: { address: 'bob@example.com', name: 'Bob' },
+      to: ['me@example.com'],
+      cc: [],
+      subject: 'Subject 5',
+      read: true,
+      failure_code: '',
+      queued_reason: null,
+      last_event: '',
+      attachment_count: 0,
+      template_id: null,
+      created_at: '2026-11-20T09:00:00Z',
+      placement: 'default',
+      folder_id: null,
+      label_ids: [],
+      starred: false,
+      thread_id: 5,
+      trashed_at: null,
+      mailbox_address: 'me@example.com',
+      role_id: null,
+      snippet: 'Snippet 5',
+    });
+    const list = (selectedId: number | null) => (
+      <NextIntlClientProvider
+        locale="en-US"
+        timeZone="UTC"
+        messages={messages as unknown as AbstractIntlMessages}
+      >
+        <InboxList
+          label="Inbox"
+          pages={[{ items: [row], meta: { per_page: 20, has_more: false, next_cursor: null } }]}
+          sendable={new Set()}
+          timeZone="UTC"
+          selectedId={selectedId}
+          onOpen={() => undefined}
+          onFilterMailbox={() => undefined}
+          onLoadMore={() => undefined}
+          hasMore={false}
+          showMailbox={false}
+        />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(list(5));
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    rerender(list(null));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
