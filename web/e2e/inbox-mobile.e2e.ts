@@ -110,3 +110,135 @@ for (const width of [1024, 1440]) {
     await page.screenshot({ path: testInfo.outputPath(`inbox-${String(width)}.png`) });
   });
 }
+
+// Desktop appearance against the pre-change baseline (AC-2).
+//
+// Run the same spec against a build of the baseline commit and a build of the change, each with
+// E2E_DESKTOP_CAPTURE_DIR set to its own empty directory (and E2E_WEB_URL pointing at its server),
+// then run it once more against the change with E2E_DESKTOP_BASELINE_DIR set to the baseline's
+// capture directory. Without the baseline variable the capture is only written. The time is fixed,
+// animations are off and the fonts are loaded before every capture.
+const capture = process.env.E2E_DESKTOP_CAPTURE_DIR;
+const baseline = process.env.E2E_DESKTOP_BASELINE_DIR;
+
+const regions = {
+  sidebar: 'aside',
+  list: '[role="listbox"]',
+  separator: '[role="separator"]',
+  toolbar: '[role="toolbar"]',
+} as const;
+
+for (const width of [1024, 1440]) {
+  test(`the desktop panes match the baseline at ${String(width)}px`, async ({ page }) => {
+    test.skip(!capture, 'set E2E_DESKTOP_CAPTURE_DIR to capture the desktop layout');
+    await page.clock.setFixedTime(new Date('2026-06-20T12:00:00Z'));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(member.email);
+    await page.getByLabel('Password', { exact: true }).fill(member.password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).toHaveURL(/\/console(?:[/?]|$)/, { timeout: 20_000 });
+    await page.goto('/console/mailboxes');
+    await expect(page.getByRole('option').first()).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('option').first().click();
+    await expect(page.getByRole('toolbar').first()).toBeVisible({ timeout: 15_000 });
+    await page.addStyleTag({
+      content:
+        '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}',
+    });
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(0, 0);
+    // The first paint after a cold start can differ by up to 2/255 in a few gradient pixels; a
+    // throw-away frame settles it so the capture is repeatable.
+    await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    await page.waitForTimeout(500);
+
+    const measured = await page.evaluate(selectors => {
+      const out: Record<string, unknown> = {};
+      for (const [name, selector] of Object.entries(selectors)) {
+        const el = document.querySelector(selector);
+        if (!el) {
+          out[name] = null;
+          continue;
+        }
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        out[name] = {
+          rect: [r.x, r.y, r.width, r.height],
+          style: [
+            s.display,
+            s.padding,
+            s.borderRightWidth,
+            s.borderRightColor,
+            s.backgroundColor,
+            s.fontSize,
+            s.fontFamily,
+          ],
+        };
+      }
+      const row = document.querySelector('[role="option"]');
+      if (row) {
+        const rr = row.getBoundingClientRect();
+        out.row = {
+          rect: [rr.x, rr.y, rr.width, rr.height],
+          parts: [...row.querySelectorAll('*')].map(e => {
+            const r = e.getBoundingClientRect();
+            return [e.tagName, r.x, r.y, r.width, r.height];
+          }),
+        };
+      }
+      out.page = [document.documentElement.scrollWidth, document.documentElement.clientWidth];
+      return out;
+    }, regions);
+    for (const name of Object.keys(regions)) expect(measured[name], name).not.toBeNull();
+
+    const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+    const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    mkdirSync(capture!, { recursive: true });
+    writeFileSync(join(capture!, `desktop-${String(width)}.png`), png);
+    writeFileSync(
+      join(capture!, `desktop-${String(width)}.json`),
+      JSON.stringify(measured, null, 2)
+    );
+
+    if (baseline) {
+      const before = JSON.parse(
+        readFileSync(join(baseline, `desktop-${String(width)}.json`), 'utf8')
+      ) as unknown;
+      expect(measured, 'layout geometry and styles equal the baseline').toEqual(before);
+      const pixels = readFileSync(join(baseline, `desktop-${String(width)}.png`));
+      // Compared in the page's canvas, so no image library is needed. Gradient edges may differ by
+      // up to 2/255 between two runs of the same build; anything above that is a real change.
+      const diff = await page.evaluate(
+        async ([a, b]) => {
+          const decode = async (base64: string) => {
+            const bytes = Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
+            const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const context = canvas.getContext('2d')!;
+            context.drawImage(bitmap, 0, 0);
+            return context.getImageData(0, 0, bitmap.width, bitmap.height);
+          };
+          const [x, y] = await Promise.all([decode(a), decode(b)]);
+          if (x.width !== y.width || x.height !== y.height) return { sizeMismatch: true };
+          let pixelsChanged = 0;
+          let maxDelta = 0;
+          for (let i = 0; i < x.data.length; i += 4) {
+            let delta = 0;
+            for (let k = 0; k < 4; k++)
+              delta = Math.max(delta, Math.abs(x.data[i + k]! - y.data[i + k]!));
+            if (delta > 0) pixelsChanged++;
+            maxDelta = Math.max(maxDelta, delta);
+          }
+          return { sizeMismatch: false, pixelsChanged, maxDelta };
+        },
+        [png.toString('base64'), pixels.toString('base64')]
+      );
+      console.log(`desktop ${String(width)}px pixel diff vs baseline: ${JSON.stringify(diff)}`);
+      expect(diff.sizeMismatch, 'screenshot size equals the baseline').toBe(false);
+      expect(diff.maxDelta ?? 0, 'largest per-channel pixel difference').toBeLessThanOrEqual(2);
+    }
+  });
+}
