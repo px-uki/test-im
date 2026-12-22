@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useId, useLayoutEffect, useSyncExternalStore } from 'react';
+import { Fragment, useId, useLayoutEffect, useSyncExternalStore } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
@@ -152,7 +152,16 @@ function subscribe(listener: () => void) {
  * The inbox's list and reader as far as navigation and scrolling go. jsdom has no layout, so the
  * rows sit 50px apart and a hidden list loses its offset, as a `display: none` pane does.
  */
-function Harness({ ids, scope = 'a' }: { ids: number[]; scope?: string }) {
+function Harness({
+  ids,
+  scope = 'a',
+  slots = false,
+}: {
+  ids: number[];
+  scope?: string;
+  /** Rows in `li` slots with a controls strip below, as on a phone. */
+  slots?: boolean;
+}) {
   const listId = useId();
   const params = useSearch();
   const narrow = useNarrowViewport();
@@ -201,13 +210,23 @@ function Harness({ ids, scope = 'a' }: { ids: number[]; scope?: string }) {
             });
           }}
         >
-          {ids.map(id => (
-            <div key={id} role="option" aria-selected={id === openId} data-row-id={id}>
-              <button type="button" onClick={() => openRow(id)}>
-                open {id}
-              </button>
-            </div>
-          ))}
+          {ids.map(id => {
+            const row = (
+              <div role="option" aria-selected={id === openId} data-row-id={id}>
+                <button type="button" onClick={() => openRow(id)}>
+                  open {id}
+                </button>
+              </div>
+            );
+            return slots ? (
+              <li key={id} data-slot="">
+                {row}
+                <div data-controls="">controls {id}</div>
+              </li>
+            ) : (
+              <Fragment key={id}>{row}</Fragment>
+            );
+          })}
         </div>
       </section>
       {open ? (
@@ -315,6 +334,10 @@ describe('inbox mobile navigation', () => {
           y: top,
         }) as DOMRect;
       const container = this.closest<HTMLElement>('[data-scroll-pane]');
+      if (this.dataset.slot !== undefined && container) {
+        const index = Array.from(container.querySelectorAll('[data-slot]')).indexOf(this);
+        return box(index * 2 * ROW_HEIGHT - container.scrollTop, 2 * ROW_HEIGHT, ROW_INSET);
+      }
       if (this.dataset.rowId !== undefined && container) {
         const index = Array.from(container.querySelectorAll('[data-row-id]')).indexOf(this);
         return box(index * ROW_HEIGHT - container.scrollTop, ROW_HEIGHT, ROW_INSET);
@@ -330,8 +353,16 @@ describe('inbox mobile navigation', () => {
         // Only the rows are hit; the list's side padding is not a row.
         if (x < ROW_INSET || x > 400 - ROW_INSET) return null;
         const container = document.querySelector<HTMLElement>('[data-scroll-pane]');
+        const at = y + (container?.scrollTop ?? 0);
+        const slots = container ? Array.from(container.querySelectorAll('[data-slot]')) : [];
+        if (slots.length > 0) {
+          // A slot is the row (top half) and its controls strip (bottom half).
+          const slot = slots[Math.floor(at / (2 * ROW_HEIGHT))];
+          const lower = at % (2 * ROW_HEIGHT) >= ROW_HEIGHT;
+          return slot?.querySelector(lower ? '[data-controls]' : '[data-row-id]') ?? null;
+        }
         const rows = container ? Array.from(container.querySelectorAll('[data-row-id]')) : [];
-        return rows[Math.floor((y + (container?.scrollTop ?? 0)) / ROW_HEIGHT)] ?? null;
+        return rows[Math.floor(at / ROW_HEIGHT)] ?? null;
       },
     });
   });
@@ -359,6 +390,18 @@ describe('inbox mobile navigation', () => {
     }
     // Neither return left the page: no replace, and the address kept its search and filters.
     expect(history.replace).not.toHaveBeenCalled();
+  });
+
+  it('adds one history entry when rows are tapped again before the address commits', () => {
+    render(<Harness ids={rowIds(1, 40)} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+      fireEvent.click(screen.getByRole('button', { name: 'open 4' }));
+    });
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(history.stack.entries).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(history.stack.index).toBe(0);
   });
 
   it('keeps stepping between mails inside the one entry', () => {
@@ -393,6 +436,26 @@ describe('inbox mobile navigation', () => {
     rerender(<Harness ids={ids.filter(id => id !== gone)} />);
     fireEvent.click(screen.getByRole('button', { name: 'back' }));
     expect(Math.abs(pane().scrollTop - before)).toBeLessThanOrEqual(1);
+  });
+
+  it('keeps the row in place when the list stood on a row controls strip and mail arrived', () => {
+    const { rerender } = render(<Harness ids={rowIds(10, 49)} slots />);
+    // 570 = row 5 of 100px slots at 70px: the pane's top edge is on its controls strip.
+    scrollTo(570);
+    fireEvent.click(screen.getByRole('button', { name: 'open 20' }));
+    rerender(<Harness ids={[101, 102, ...rowIds(10, 49)]} slots />);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(Math.abs(pane().scrollTop - (570 + 2 * 2 * ROW_HEIGHT))).toBeLessThanOrEqual(1);
+  });
+
+  it('does not let a scroll event from the hidden list replace the saved position', () => {
+    render(<Harness ids={rowIds(1, 40)} />);
+    scrollTo(500);
+    fireEvent.click(screen.getByRole('button', { name: 'open 12' }));
+    // The event that was pending when the mail opened, and one after the list lost its size.
+    fireEvent.scroll(pane());
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(Math.abs(pane().scrollTop - 500)).toBeLessThanOrEqual(1);
   });
 
   it('shows a different listing from the top and never reuses the previous position', () => {
@@ -661,6 +724,13 @@ describe('inbox workspace on a phone', () => {
       }
       return box(0, this.hasAttribute('data-scroll-pane') ? PANE_HEIGHT : 0);
     });
+    Object.defineProperty(Element.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: Element) {
+        if (!this.hasAttribute('data-scroll-pane')) return 0;
+        return covered(this) ? 0 : PANE_HEIGHT;
+      },
+    });
     Object.defineProperty(document, 'elementFromPoint', {
       configurable: true,
       value: (x: number, y: number) => {
@@ -687,6 +757,7 @@ describe('inbox workspace on a phone', () => {
 
   afterEach(() => {
     Reflect.deleteProperty(document, 'elementFromPoint');
+    Reflect.deleteProperty(Element.prototype, 'clientHeight');
     if (original) Object.defineProperty(Element.prototype, 'scrollTop', original);
     vi.restoreAllMocks();
   });

@@ -47,16 +47,20 @@ export function useInboxMobileNavigation({
   const router = useRouter();
   /** The open mail was reached from the list by adding a history entry that Back removes. */
   const added = useRef(false);
+  /** A push is on its way and the address has not shown it yet; a second tap must not add another. */
+  const pushing = useRef(false);
 
   // Back, or any other way to the list, ends it.
   useEffect(() => {
     added.current &&= openId !== null;
+    pushing.current = false;
   }, [openId]);
 
   const openRow = (id: number) => {
-    const push = narrow && openId === null;
+    const push = narrow && openId === null && !pushing.current;
     if (push) savePosition();
     added.current ||= push;
+    pushing.current ||= push;
     changeParams(next => next.set(OPEN_PARAM, String(id)), { push });
   };
 

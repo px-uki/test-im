@@ -262,7 +262,7 @@ for (const width of [390, 768]) {
       await page.getByRole('option').nth(2).click();
       await expect(page).toHaveURL(/[?&]open=\d+/u);
       await expect(page.locator('[data-reading-pane]')).toBeVisible();
-      if (via === 'button') await page.getByRole('button', { name: 'Back', exact: true }).click();
+      if (via === 'button') await page.getByRole('button', { name: 'Back to list', exact: true }).click();
       else await page.goBack();
       await expect(page).toHaveURL(listUrl);
       await expect(page.getByRole('option').first()).toBeVisible();
