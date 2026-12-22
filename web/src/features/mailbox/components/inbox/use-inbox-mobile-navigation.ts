@@ -57,7 +57,10 @@ export function useInboxMobileNavigation({
   }, [openId]);
 
   const openRow = (id: number) => {
-    const push = narrow && openId === null && !pushing.current;
+    // A second navigation sent before the first commits supersedes it, and a replace then
+    // overwrites the entry the push was adding; the first tap wins.
+    if (pushing.current) return;
+    const push = narrow && openId === null;
     if (push) savePosition();
     added.current ||= push;
     pushing.current ||= push;

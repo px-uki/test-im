@@ -273,3 +273,28 @@ for (const width of [390, 768]) {
     expect(await page.evaluate(() => window.history.length)).toBe(historyLength + 1);
   });
 }
+
+// A second tap on the same row before the address commits must not cost the history entry.
+test('a quick double tap on a row adds one history entry and Back returns to the scrolled list at 390px', async ({
+  page,
+}) => {
+  await openInbox(page, 390);
+  const scroller = page.locator('[data-scroll-pane]');
+  const listUrl = page.url();
+  await scroller.evaluate(el => {
+    el.scrollTop = Math.min(200, el.scrollHeight - el.clientHeight);
+  });
+  const before = await scroller.evaluate(el => el.scrollTop);
+  expect(before, 'the list actually scrolled').toBeGreaterThan(0);
+  const length = await page.evaluate(() => window.history.length);
+
+  await page.getByRole('option').nth(2).dblclick();
+  await expect(page).toHaveURL(/[?&]open=\d+/u);
+  await expect(page.locator('[data-reading-pane]')).toBeVisible();
+  expect(await page.evaluate(() => window.history.length)).toBe(length + 1);
+
+  await page.goBack();
+  await expect(page).toHaveURL(listUrl);
+  await expect(page.getByRole('option').first()).toBeVisible();
+  expect(Math.abs((await scroller.evaluate(el => el.scrollTop)) - before)).toBeLessThanOrEqual(1);
+});

@@ -407,16 +407,29 @@ describe('inbox mobile navigation', () => {
     expect(history.replace).not.toHaveBeenCalled();
   });
 
-  it('adds one history entry when rows are tapped again before the address commits', () => {
+  it('keeps the first row and one history entry when another row is tapped before the address commits', () => {
     render(<Harness ids={rowIds(1, 40)} />);
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
       fireEvent.click(screen.getByRole('button', { name: 'open 4' }));
     });
     expect(history.push).toHaveBeenCalledTimes(1);
+    // A real router lets a later replace supersede the pending push and loses the entry.
+    expect(history.replace).not.toHaveBeenCalled();
     expect(history.stack.entries).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'back' }));
     expect(history.stack.index).toBe(0);
+  });
+
+  it('sends no second navigation when the same row is double-tapped before the address commits', () => {
+    render(<Harness ids={rowIds(1, 40)} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+      fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+    });
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(history.replace).not.toHaveBeenCalled();
+    expect(history.stack.entries).toHaveLength(2);
   });
 
   it('keeps stepping between mails inside the one entry', () => {
