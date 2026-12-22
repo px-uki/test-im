@@ -488,8 +488,9 @@ export function InboxList({
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
                       aria-hidden="true"
+                      data-unread-dot=""
                       className={cn(
-                        'size-1.5 shrink-0 rounded-full',
+                        'size-1.5 shrink-0 rounded-full max-lg:size-2',
                         unread ? 'bg-brand' : 'bg-transparent'
                       )}
                     />
@@ -556,15 +557,22 @@ export function InboxList({
                         <AttachmentIndicator count={item.attachment_count} />{' '}
                       </>
                     ) : null}
-                    <span className={unread ? 'font-semibold text-text-main' : 'text-text-subtle'}>
+                    <span
+                      className={cn(
+                        'max-lg:block max-lg:truncate',
+                        unread ? 'font-semibold text-text-main' : 'text-text-subtle'
+                      )}
+                    >
                       {subject}
                     </span>
                     {item.snippet ? (
                       <>
-                        <span aria-hidden="true" className="text-text-faint">
+                        <span aria-hidden="true" className="text-text-faint max-lg:hidden">
                           {' — '}
                         </span>
-                        <span className="text-[12.5px] text-text-muted">{item.snippet}</span>
+                        <span className="text-[12.5px] text-text-muted max-lg:block max-lg:truncate">
+                          {item.snippet}
+                        </span>
                       </>
                     ) : null}
                   </span>
@@ -762,6 +770,9 @@ export function InboxListSkeleton({ rows = 6 }: { rows?: number }) {
             </span>
             <span className="mt-0.5 block">
               <SkeletonLine className="w-11/12" />
+            </span>
+            <span data-skeleton-snippet="" className="block lg:hidden">
+              <SkeletonLine className="w-3/4" />
             </span>
           </div>
         </div>
