@@ -80,6 +80,21 @@ vi.mock('next/navigation', async () => {
       ),
   };
 });
+/**
+ * Holds the reading pane's first render while `readerGate.promise` is set, so a test decides when
+ * the reader "finishes loading" instead of depending on whether the lazy chunk was already cached.
+ */
+const readerGate = vi.hoisted(() => ({ promise: null as Promise<void> | null }));
+vi.mock('@/features/mailbox/components/inbox-reading-pane', async importOriginal => {
+  const original =
+    await importOriginal<typeof import('@/features/mailbox/components/inbox-reading-pane')>();
+  const { createElement, use } = await import('react');
+  const Gated = (props: React.ComponentProps<typeof original.InboxReadingPane>) => {
+    if (readerGate.promise) use(readerGate.promise);
+    return createElement(original.InboxReadingPane, props);
+  };
+  return { ...original, InboxReadingPane: Gated };
+});
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
@@ -532,8 +547,16 @@ describe('inbox mobile navigation', () => {
 });
 
 describe('inbox reading section while the reader loads', () => {
-  it('already offers the page Back button', () => {
+  afterEach(() => {
+    readerGate.promise = null;
+  });
+
+  it('already offers the page Back button', async () => {
     const onClose = vi.fn();
+    let release = () => undefined as void;
+    readerGate.promise = new Promise<void>(resolve => {
+      release = resolve;
+    });
     render(
       <NextIntlClientProvider
         locale="en-US"
@@ -561,6 +584,13 @@ describe('inbox reading section while the reader loads', () => {
     expect(back.className).toContain('min-h-11');
     fireEvent.click(back);
     expect(onClose).toHaveBeenCalledTimes(1);
+    // The reader itself has not rendered; once it does, its own Back replaces the placeholder.
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    readerGate.promise = null;
+    release();
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Back to list' })).toHaveLength(1)
+    );
   });
 });
 
@@ -829,6 +859,44 @@ describe('inbox workspace on a phone', () => {
     // The search box changes the address in place, as a router replace does.
     act(() => history.replace('/mail?org=10&box=118&q=receipt'));
     await waitFor(() => expect(pane().scrollTop).toBe(0));
+  });
+
+  /** Opens a mail whose reader never settles or fails, then returns by each route. */
+  async function returnFromStuckDetail() {
+    await renderInbox();
+    for (let trip = 0; trip < 2; trip += 1) {
+      scrollTo(500);
+      fireEvent.click(screen.getByRole('option', { name: /Subject 12\b/u }));
+      await screen.findByRole('button', { name: 'Back to list' });
+      expect(history.push).toHaveBeenCalledTimes(trip + 1);
+      expect(history.stack.entries).toHaveLength(2);
+      if (trip === 0) fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+      else browserBack();
+      await waitFor(() => expect(window.location.search).toBe('?org=10&box=118&q=invoice'));
+      expect(history.stack.index).toBe(0);
+      expect(Math.abs(pane().scrollTop - 500)).toBeLessThanOrEqual(1);
+    }
+  }
+
+  it('returns by both routes while the reader code is still loading', async () => {
+    readerGate.promise = new Promise<void>(() => undefined);
+    try {
+      await returnFromStuckDetail();
+    } finally {
+      readerGate.promise = null;
+    }
+  });
+
+  it('returns by both routes while the mail is still loading', async () => {
+    vi.spyOn(mailboxService, 'getThread').mockReturnValue(
+      new Promise<MailMessage[]>(() => undefined)
+    );
+    await returnFromStuckDetail();
+  });
+
+  it('returns by both routes when the mail request fails', async () => {
+    vi.spyOn(mailboxService, 'getThread').mockRejectedValue(new Error('network down'));
+    await returnFromStuckDetail();
   });
 
   it('opens and closes in place on a wide screen without touching history', async () => {
