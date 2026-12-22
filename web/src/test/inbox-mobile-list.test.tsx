@@ -53,6 +53,7 @@ function renderList(items: InboxItem[]) {
         onFilterMailbox={() => undefined}
         onLoadMore={() => undefined}
         hasMore={false}
+        onQuickAction={() => undefined}
       />
     </NextIntlClientProvider>
   );
@@ -85,5 +86,14 @@ describe('inbox mobile list rows', () => {
   it('shows the snippet line in the loading skeleton only on phones', () => {
     const { container } = render(<InboxListSkeleton rows={1} />);
     expect(container.querySelector('[data-skeleton-snippet]')).toHaveClass('lg:hidden');
+  });
+
+  it('keeps quick actions visible and out of the time area on phones only', () => {
+    renderList([row(1, false)]);
+    const group = screen.getByRole('group', { name: /Subject 1/u });
+    expect(group).toHaveClass('max-lg:static', 'max-lg:opacity-100', 'opacity-0');
+    const time = screen.getByRole('option').querySelector('time');
+    expect(time?.className).not.toMatch(/(^|\s)group-hover\/row:opacity-0/u);
+    expect(time).toHaveClass('lg:group-hover/row:opacity-0');
   });
 });

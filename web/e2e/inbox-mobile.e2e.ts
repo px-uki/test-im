@@ -25,16 +25,22 @@ for (const width of [320, 390, 768, 1023]) {
     }));
     expect(overflow.scroll).toBeLessThanOrEqual(overflow.client);
     // On phones the subject and snippet sit on separate lines.
-    const subject = page.locator('[role="option"] .max-lg\\:block').first();
-    if (await subject.count()) {
-      const [first, second] = await page
-        .locator('[role="option"]')
-        .first()
-        .locator('.max-lg\\:block')
-        .all();
-      const a = await first.boundingBox();
-      const b = await second?.boundingBox();
-      if (a && b) expect(b.y).toBeGreaterThan(a.y);
+    const row = page.locator('[role="option"]').first();
+    const parts = row.locator('.max-lg\\:block');
+    await expect(parts).toHaveCount(2);
+    await expect(parts.nth(0)).toBeVisible();
+    await expect(parts.nth(1)).toBeVisible();
+    const a = await parts.nth(0).boundingBox();
+    const b = await parts.nth(1).boundingBox();
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
+    expect(b!.y).toBeGreaterThan(a!.y);
+    // Quick actions are shown without hover and sit below the time, not over it.
+    const group = row.getByRole('group');
+    if (await group.count()) {
+      const t = await row.locator('time').boundingBox();
+      const g = await group.first().boundingBox();
+      expect(g!.y).toBeGreaterThanOrEqual(t!.y + t!.height - 1);
     }
   });
 }
@@ -45,11 +51,11 @@ for (const width of [1024, 1440]) {
   }) => {
     await openInbox(page, width);
     const blocks = page.locator('[role="option"]').first().locator('.max-lg\\:block');
-    const count = await blocks.count();
-    if (count > 1) {
-      const a = await blocks.nth(0).boundingBox();
-      const b = await blocks.nth(1).boundingBox();
-      if (a && b) expect(Math.abs(b.y - a.y)).toBeLessThan(4);
-    }
+    await expect(blocks).toHaveCount(2);
+    const a = await blocks.nth(0).boundingBox();
+    const b = await blocks.nth(1).boundingBox();
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
+    expect(Math.abs(b!.y - a!.y)).toBeLessThan(4);
   });
 }

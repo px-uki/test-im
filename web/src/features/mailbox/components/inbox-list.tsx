@@ -231,7 +231,7 @@ export function InboxListHeader({
             onClick={onToggleCopilot}
           >
             <Sparkles className="size-4" aria-hidden="true" />
-                      </Button>
+          </Button>
         ) : null}
         <Button
           type="button"
@@ -462,11 +462,7 @@ export function InboxList({
                   showMailbox && 'pb-6',
                   unread &&
                     'before:absolute before:inset-y-2 before:left-0 before:w-[2.5px] before:rounded-r-full before:bg-text-main',
-                  checked
-                    ? 'bg-brand-subtle'
-                    : selected
-                      ? 'bg-row-selected'
-                      : 'hover:bg-row-hover'
+                  checked ? 'bg-brand-subtle' : selected ? 'bg-row-selected' : 'hover:bg-row-hover'
                 )}
                 onClick={() => onOpen(item)}
                 onKeyDown={event => keyDown(event, item)}
@@ -532,8 +528,8 @@ export function InboxList({
                         className={cn(
                           'size-3 shrink-0 fill-amber-500 text-amber-500',
                           hasQuickActions &&
-                            'transition-opacity duration-[120ms] group-focus-within/row:opacity-0 group-hover/row:opacity-0 motion-reduce:transition-none',
-                          snoozeOpen && 'opacity-0'
+                            'transition-opacity duration-[120ms] lg:group-focus-within/row:opacity-0 lg:group-hover/row:opacity-0 motion-reduce:transition-none',
+                          snoozeOpen && 'lg:opacity-0'
                         )}
                       />
                     ) : null}
@@ -542,8 +538,8 @@ export function InboxList({
                       className={cn(
                         'shrink-0 text-xs text-text-faint tabular-nums',
                         hasQuickActions &&
-                          'transition-opacity duration-[120ms] group-focus-within/row:opacity-0 group-hover/row:opacity-0 motion-reduce:transition-none',
-                        snoozeOpen && 'opacity-0'
+                          'transition-opacity duration-[120ms] lg:group-focus-within/row:opacity-0 lg:group-hover/row:opacity-0 motion-reduce:transition-none',
+                        snoozeOpen && 'lg:opacity-0'
                       )}
                     >
                       {rowTime(item.created_at)}
@@ -615,7 +611,7 @@ export function InboxList({
                   aria-label={t('inbox.quickActions.label', { subject })}
                   onClick={event => event.stopPropagation()}
                   className={cn(
-                    'absolute top-1 right-2 z-10 flex items-center gap-0.5 rounded-md bg-row-hover px-0.5 opacity-0 group-has-[[aria-selected=true]]/row:bg-row-selected group-has-[[data-checked]]/row:bg-brand-subtle transition-opacity duration-[120ms] group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none',
+                    'absolute top-1 right-2 z-10 flex max-lg:static max-lg:justify-end max-lg:bg-transparent max-lg:px-3 max-lg:pb-1 max-lg:opacity-100 items-center gap-0.5 rounded-md bg-row-hover px-0.5 opacity-0 group-has-[[aria-selected=true]]/row:bg-row-selected group-has-[[data-checked]]/row:bg-brand-subtle transition-opacity duration-[120ms] group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none',
                     snoozeOpen && 'opacity-100'
                   )}
                 >
