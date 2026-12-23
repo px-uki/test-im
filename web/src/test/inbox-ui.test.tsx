@@ -874,10 +874,10 @@ describe('unified inbox', () => {
     state.organizations.data = page([{ ...organization('owner'), kind: 'personal' }]);
     state.connectors.data = [{ id: 'gmail', auth_kind: 'oauth2', capabilities: { read: true } }];
     renderRoute();
-      expect(screen.getByText('Connect your personal mailboxes')).toBeInTheDocument();
-      expect(screen.getByText(/Gmail, Outlook, 163, QQ, iCloud/u)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add external mailbox' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Manage mailboxes' })).not.toBeInTheDocument();
+    expect(screen.getByText('Connect your personal mailboxes')).toBeInTheDocument();
+    expect(screen.getByText(/Gmail, Outlook, 163, QQ, iCloud/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add external mailbox' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Manage mailboxes' })).not.toBeInTheDocument();
   });
 
   it('opens mailbox creation at once for a team just created', async () => {
@@ -1970,6 +1970,78 @@ describe('unified inbox', () => {
     expect(screen.queryByRole('button', { name: 'Back to list' })).not.toBeInTheDocument();
 
     expect(send).not.toHaveBeenCalled();
+    // useSendMailMessage is replaced by state.send in this suite, so the stand-in must stay unused too.
+    expect(state.send.mutateAsync).not.toHaveBeenCalled();
+    expect(state.send.mutate).not.toHaveBeenCalled();
+  });
+
+  it('the desktop list divider resizes the list by drag and by keyboard', async () => {
+    class FiringObserver {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        this.callback();
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', FiringObserver);
+    const listWidth = 380;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const controls = document.querySelector('[role="separator"]')?.getAttribute('aria-controls');
+      const width = controls && this.id === controls ? listWidth : 0;
+      return {
+        width,
+        height: 0,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      };
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+    window.history.replaceState(null, '', '/console/mailboxes');
+    renderRoute();
+
+    const separator = await screen.findByRole('separator', { name: 'Resize message list' });
+    const split = separator.parentElement as HTMLElement;
+    const width = () => split.style.getPropertyValue('--inbox-list-width');
+    expect(width()).toBe('');
+
+    fireEvent.keyDown(separator, { key: 'Home' });
+    expect(width()).toBe('280px');
+    fireEvent.keyDown(separator, { key: 'End' });
+    expect(width()).toBe('640px');
+    // The stub never re-measures, so arrow steps (24px) are taken from the measured 380px.
+    fireEvent.keyDown(separator, { key: 'ArrowLeft' });
+    expect(width()).toBe('356px');
+    fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(width()).toBe('404px');
+    fireEvent.keyDown(separator, { key: 'Enter' });
+    expect(width()).toBe('');
+
+    separator.setPointerCapture = vi.fn();
+    const pointer = (type: string, clientX: number) =>
+      fireEvent(
+        separator,
+        Object.assign(
+          new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX }),
+          {
+            pointerId: 1,
+            isPrimary: true,
+          }
+        )
+      );
+    pointer('pointerdown', 500);
+    pointer('pointermove', 560);
+    expect(width()).toBe('440px');
+    pointer('pointermove', 100);
+    expect(width()).toBe('280px');
+    fireEvent.doubleClick(separator);
+    expect(width()).toBe('');
   });
 
   // Issue #74: a sent message is from the mailbox, to the people it was sent to.

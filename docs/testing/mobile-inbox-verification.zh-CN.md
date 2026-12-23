@@ -9,9 +9,9 @@
 |---|---|
 | 搜索、筛选、已读计数、单封与会话操作 | `web/src/test/inbox-gmail-actions.test.tsx`、`web/src/test/inbox-mark-unread.test.tsx`、`web/src/test/inbox-ui.test.tsx` |
 | 权限（只读邮箱隐藏归档/删除，无 `send` 隐藏发信入口，`e` 在只读邮箱不操作） | `inbox-ui.test.tsx`、`inbox-gmail-actions.test.tsx` |
-| 桌面分隔条与既有键盘操作 | `inbox-ui.test.tsx` |
+| 桌面分隔条与既有键盘操作 | `inbox-ui.test.tsx`：`the desktop list divider resizes the list by drag and by keyboard`（Home/End/左右键/Enter、指针拖动、双击复位，断言 `--inbox-list-width` 变化与上下限）；键盘操作见 `inbox keyboard shortcuts` 组 |
 | 手机往返：页面返回按钮、浏览器返回、滚动位置、搜索上下文 | `web/src/test/inbox-mobile-navigation.test.tsx`（T-2 已有，本任务只运行） |
-| 列表进入详情及返回不调用发信 | `inbox-ui.test.tsx` 新增 `opening a mail and going back never calls send`（监视 `mailboxService.send`） |
+| 列表进入详情及返回不调用发信 | `inbox-ui.test.tsx` 新增 `opening a mail and going back never calls send`（同时监视 `mailboxService.send`，并断言替身 `state.send` 的 `mutateAsync`/`mutate` 未被调用，因为该套件已用替身替换 `useSendMailMessage`） |
 
 ## 先失败后通过
 
@@ -22,7 +22,7 @@
 
 | 检查 | 结果 |
 |---|---|
-| `pnpm exec vitest run src/test/inbox-ui.test.tsx src/test/inbox-gmail-actions.test.tsx src/test/inbox-mark-unread.test.tsx src/test/inbox-mobile-navigation.test.tsx` | 4 文件、157 用例全部通过 |
+| `pnpm exec vitest run src/test/inbox-ui.test.tsx src/test/inbox-gmail-actions.test.tsx src/test/inbox-mark-unread.test.tsx src/test/inbox-mobile-navigation.test.tsx` | 4 文件、165 用例全部通过（当前提交，本次补测后）。历史记录：补测前 157 例（上一次交付），合入新基线后 164 例，均通过 |
 | 全量 `pnpm exec vitest run` | 默认超时下两次各有 1～3 个 `inbox-mobile-navigation` 用例超 5000ms（单独运行均通过，属全量负载下的超时，两次失败的用例不同）；加 `--testTimeout=20000` 后 208 文件、2091 用例全部通过 |
 | `pnpm type-check` | 通过 |
 | `pnpm lint` | 0 错误，6 个既有警告（未使用变量，不在本任务文件内）；i18n、主题对比度守卫通过 |
