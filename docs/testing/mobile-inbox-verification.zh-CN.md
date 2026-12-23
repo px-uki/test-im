@@ -46,12 +46,13 @@
 | 桌面 1440：`j`/`k` 键盘移动与回退、悬停星标、分隔条拖动 | 通过：`j`/`k` 移动后回到原行；星标只发出一次 `PUT /api/mailboxes/2/messages/88`（`starred` 翻转，对象正确）；分隔条 x 646→720 |
 | 整个过程对 `POST /mailboxes/:id/messages`（发信）的请求数 | 0 |
 
-### 发现的问题（未修复，超出本任务批准的改动范围）
+### 发现的问题与处理
 
-1. **窄屏快速连点同一行，返回会跳出邮箱。** 用 `page.mouse.click` 在同一行上连点两次（地址尚未提交时），历史长度保持 3 不变，没有新增详情条目，浏览器返回到达 `/console`。
-   手动复现 7 次中 6 次出现（1 次正常）。
-   原因：`web/src/features/mailbox/components/inbox/use-inbox-mobile-navigation.ts` 第 60 行，第二次点击因 `pushing.current` 为真而改用 `replace`，真实 Next 路由把两次导航合并后只剩 `replace`，第一次的 `push` 丢失。
-   `inbox-mobile-navigation.test.tsx` 的 “adds one history entry when rows are tapped again before the address commits” 用的是同步的历史替身，不能暴露这个问题。违反 R-2 “连续往返不会跳出邮箱”。
+1. **窄屏快速连点同一行，返回会跳出邮箱（已在当前代码修复，浏览器未重测）。** 浏览器实跑时（针对修复前的提交）用 `page.mouse.click` 在同一行连点两次，7 次中 6 次浏览器返回到达 `/console`。
+   原因：当时第二次点击改用 `replace`，真实 Next 路由合并导航后丢掉第一次的 `push`。
+   当前 `web/src/features/mailbox/components/inbox/use-inbox-mobile-navigation.ts` 的 `openRow` 在 `pushing.current` 为真时直接返回，不再发第二次导航。
+   `inbox-mobile-navigation.test.tsx` 已有延迟提交、后一次 replace 会取消 push 的历史替身用例（“sends no second navigation when the same row is double-tapped before the address commits” 等），随该文件的运行通过。
+   本次没有重新跑上述浏览器连点复现，所以浏览器侧结论仅为修复前的现象记录，修复后的单元覆盖见上。
 2. 观察：宽窄切换后窄屏返回列表偏移为 697，起始为 600（差 97px）。需求只要求此场景选中邮件一致、不被焦点恢复拉动；偏移是否可接受需要负责人判断。
 3. 观察：搜索回车后第一次点击结果行没有打开，第二次才打开；宽屏（1280px）同样如此，不是手机专有。
 
