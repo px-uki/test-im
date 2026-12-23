@@ -23,10 +23,10 @@
 | 检查 | 结果 |
 |---|---|
 | `pnpm exec vitest run src/test/inbox-ui.test.tsx src/test/inbox-gmail-actions.test.tsx src/test/inbox-mark-unread.test.tsx src/test/inbox-mobile-navigation.test.tsx` | 4 文件、165 用例全部通过（当前提交，本次补测后）。历史记录：补测前 157 例（上一次交付），合入新基线后 164 例，均通过 |
-| 全量 `pnpm exec vitest run` | 默认超时下两次各有 1～3 个 `inbox-mobile-navigation` 用例超 5000ms（单独运行均通过，属全量负载下的超时，两次失败的用例不同）；加 `--testTimeout=20000` 后 208 文件、2091 用例全部通过 |
-| `pnpm type-check` | 通过 |
-| `pnpm lint` | 0 错误，6 个既有警告（未使用变量，不在本任务文件内）；i18n、主题对比度守卫通过 |
-| `pnpm build` | 通过，路由体积预算检查通过 |
+| 全量 `pnpm exec vitest run --maxWorkers=2 --testTimeout=20000`（当前提交，本次重跑） | 208 文件、2099 用例全部通过。此前默认 5000ms 超时下曾有 1～3 个 `inbox-mobile-navigation` 用例在全量负载下超时（单独运行均通过） |
+| `pnpm type-check`（当前提交，本次重跑） | 通过 |
+| `pnpm lint`（当前提交，本次重跑） | 0 错误，6 个既有警告（未使用变量，不在本任务文件内）；i18n、主题对比度守卫通过 |
+| `pnpm build`（当前提交，本次重跑） | 通过。首次因拉取 Google Fonts 被拒失败（环境网络），批准后重试一次通过 |
 
 ## 真实浏览器实跑（Chromium，生产构建）
 
