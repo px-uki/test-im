@@ -35,15 +35,23 @@ const history = vi.hoisted(() => {
     window.history.replaceState(null, '', stack.entries[stack.index]);
     for (const listener of listeners) listener();
   };
+  /** While set, a push waits uncommitted and any later replace cancels it, as in Next.js. */
+  const pending = { hold: false, url: null as string | null };
   return {
     listeners,
     stack,
+    pending,
     push: vi.fn((url: string) => {
+      if (pending.hold) {
+        pending.url = url;
+        return;
+      }
       stack.entries = [...stack.entries.slice(0, stack.index + 1), url];
       stack.index += 1;
       show();
     }),
     replace: vi.fn((url: string) => {
+      pending.url = null;
       stack.entries[stack.index] = url;
       show();
     }),
@@ -53,6 +61,8 @@ const history = vi.hoisted(() => {
       show();
     }),
     reset(url: string) {
+      pending.hold = false;
+      pending.url = null;
       stack.entries = [url];
       stack.index = 0;
       window.history.replaceState(null, '', url);
@@ -194,6 +204,7 @@ function Harness({
   const { openRow, closeRow } = useInboxMobileNavigation({
     openId,
     narrow,
+    scope,
     savePosition,
     changeParams: (change, { push = false } = {}) => {
       const next = new URLSearchParams(window.location.search);
@@ -407,16 +418,48 @@ describe('inbox mobile navigation', () => {
     expect(history.replace).not.toHaveBeenCalled();
   });
 
-  it('adds one history entry when rows are tapped again before the address commits', () => {
+  it('keeps the first row and one history entry when another row is tapped before the address commits', () => {
     render(<Harness ids={rowIds(1, 40)} />);
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
       fireEvent.click(screen.getByRole('button', { name: 'open 4' }));
     });
     expect(history.push).toHaveBeenCalledTimes(1);
+    // A real router lets a later replace supersede the pending push and loses the entry.
+    expect(history.replace).not.toHaveBeenCalled();
     expect(history.stack.entries).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'back' }));
     expect(history.stack.index).toBe(0);
+  });
+
+  it('sends no second navigation when the same row is double-tapped before the address commits', () => {
+    render(<Harness ids={rowIds(1, 40)} />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+      fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+    });
+    expect(history.push).toHaveBeenCalledTimes(1);
+    expect(history.replace).not.toHaveBeenCalled();
+    expect(history.stack.entries).toHaveLength(2);
+  });
+
+  it.each([
+    ['search', '/inbox?view=unread&q=other'],
+    ['filter', '/inbox?view=unread&q=invoice&unread=1'],
+  ])('opens a mail again after a %s change cancelled the first open', (_name, url) => {
+    const { rerender } = render(<Harness ids={rowIds(1, 40)} />);
+    history.pending.hold = true;
+    fireEvent.click(screen.getByRole('button', { name: 'open 3' }));
+    expect(history.push).toHaveBeenCalledTimes(1);
+    // The list scope changes before the push commits: the router drops the push.
+    act(() => history.replace(url));
+    rerender(<Harness ids={rowIds(1, 40)} scope="b" />);
+    history.pending.hold = false;
+    fireEvent.click(screen.getByRole('button', { name: 'open 4' }));
+    expect(history.push).toHaveBeenCalledTimes(2);
+    expect(window.location.search).toContain('open=4');
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(window.location.search).not.toContain('open=');
   });
 
   it('keeps stepping between mails inside the one entry', () => {
@@ -859,6 +902,50 @@ describe('inbox workspace on a phone', () => {
     // The search box changes the address in place, as a router replace does.
     act(() => history.replace('/mail?org=10&box=118&q=receipt'));
     await waitFor(() => expect(pane().scrollTop).toBe(0));
+  });
+
+  describe.each([
+    [
+      're-selecting the current All tab',
+      async () => void fireEvent.click(screen.getByRole('tab', { name: /^All/u })),
+    ],
+    ['a search change', async () => act(() => history.replace('/mail?org=10&box=118&q=receipt'))],
+    [
+      'a filter change',
+      async () => void fireEvent.click(screen.getByRole('tab', { name: /^Unread/u })),
+    ],
+    [
+      'a tap on a different mail',
+      async () => void fireEvent.click(screen.getByRole('option', { name: /Subject 7\b/u })),
+    ],
+  ])('when %s cancels a push that has not committed', (name, cancel) => {
+    it('lets a later tap open a mail', async () => {
+      await renderInbox();
+      history.pending.hold = true;
+      fireEvent.click(screen.getByRole('option', { name: /Subject 3\b/u }));
+      expect(history.push).toHaveBeenCalledTimes(1);
+      await cancel();
+      history.pending.hold = false;
+      history.pending.url = null;
+      await screen.findByRole('option', { name: /Subject 9\b/u });
+      const tap = () => fireEvent.click(screen.getByRole('option', { name: /Subject 9\b/u }));
+      if (name === 'a tap on a different mail') {
+        // Ignored while the first push is on its way; the lock's timeout frees it if that never ends.
+        await waitFor(
+          () => {
+            tap();
+            expect(window.location.search).toContain('open=9');
+          },
+          { timeout: 4000, interval: 100 }
+        );
+      } else {
+        tap();
+        expect(window.location.search).toContain('open=9');
+      }
+      await screen.findByText('Body 9');
+      fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+      await waitFor(() => expect(window.location.search).not.toContain('open='));
+    });
   });
 
   /** Opens a mail whose reader never settles or fails, then returns by each route. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { OPEN_PARAM } from '@/features/mailbox/components/inbox/inbox-url';
@@ -23,6 +23,9 @@ export function useNarrowViewport() {
   );
 }
 
+/** How long a tap lock may outlive its push if no signal ever ends it. */
+const PUSH_LOCK_MS = 1000;
+
 type ChangeParams = (change: (next: URLSearchParams) => void, options?: { push?: boolean }) => void;
 
 /**
@@ -35,11 +38,14 @@ type ChangeParams = (change: (next: URLSearchParams) => void, options?: { push?:
 export function useInboxMobileNavigation({
   openId,
   narrow,
+  scope,
   changeParams,
   savePosition,
 }: {
   openId: number | null;
   narrow: boolean;
+  /** Identifies the list; a change replaces the address and cancels a push still on its way. */
+  scope: string;
   changeParams: ChangeParams;
   /** Takes the list's scroll position just before the list hides. */
   savePosition: () => void;
@@ -49,18 +55,37 @@ export function useInboxMobileNavigation({
   const added = useRef(false);
   /** A push is on its way and the address has not shown it yet; a second tap must not add another. */
   const pushing = useRef(false);
+  const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Ends the push's tap lock. The router gives no signal when a replace cancels a push, so every
+   * way the push can end calls this: it committed (address or scope changed), or any replace of
+   * the address was made (a replace always supersedes a push still on its way), or the timeout.
+   */
+  const unlock = useCallback(() => {
+    pushing.current = false;
+    if (lockTimer.current !== null) clearTimeout(lockTimer.current);
+    lockTimer.current = null;
+  }, []);
+  useEffect(() => unlock, [unlock]);
 
-  // Back, or any other way to the list, ends it.
+  // Back, or any other way to the list, ends it. A new list scope does too: its replace cancels a
+  // push that has not committed, so `openId` never changes and the tap lock would stay set.
   useEffect(() => {
     added.current &&= openId !== null;
-    pushing.current = false;
-  }, [openId]);
+    unlock();
+  }, [openId, scope, unlock]);
 
   const openRow = (id: number) => {
-    const push = narrow && openId === null && !pushing.current;
+    // A second navigation sent before the first commits supersedes it, and a replace then
+    // overwrites the entry the push was adding; the first tap wins.
+    if (pushing.current) return;
+    const push = narrow && openId === null;
     if (push) savePosition();
     added.current ||= push;
-    pushing.current ||= push;
+    if (push) {
+      pushing.current = true;
+      lockTimer.current ??= setTimeout(unlock, PUSH_LOCK_MS);
+    }
     changeParams(next => next.set(OPEN_PARAM, String(id)), { push });
   };
 
@@ -70,5 +95,5 @@ export function useInboxMobileNavigation({
     router.back();
   };
 
-  return { openRow, closeRow };
+  return { openRow, closeRow, unlock };
 }
