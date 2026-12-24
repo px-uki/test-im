@@ -735,7 +735,9 @@ const LIST_URL = '/mail?org=10&box=118&q=invoice';
  * layout and history replaced. jsdom has no layout: rows sit 50px apart in a 600px pane, and a
  * pane whose list is covered by an open mail on a narrow screen (`display: none`) reads 0.
  */
-describe('inbox workspace on a phone', () => {
+// These render the whole inbox and one waits out the navigation lock (up to 4s), so they
+// outlast Vitest's default 5s under the parallel full-suite load.
+describe('inbox workspace on a phone', { timeout: 30_000 }, () => {
   const offsets = new WeakMap<Element, number>();
   const covered = (element: Element) =>
     element.hasAttribute('data-scroll-pane') &&

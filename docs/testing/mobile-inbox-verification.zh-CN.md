@@ -10,7 +10,7 @@
 | 搜索、筛选、已读计数、单封与会话操作 | `web/src/test/inbox-gmail-actions.test.tsx`、`web/src/test/inbox-mark-unread.test.tsx`、`web/src/test/inbox-ui.test.tsx` |
 | 权限（只读邮箱隐藏归档/删除，无 `send` 隐藏发信入口，`e` 在只读邮箱不操作） | `inbox-ui.test.tsx`、`inbox-gmail-actions.test.tsx` |
 | 桌面分隔条与既有键盘操作 | `inbox-ui.test.tsx`：`the desktop list divider resizes the list by drag and by keyboard`（Home/End/左右键/Enter、指针拖动、双击复位，断言 `--inbox-list-width` 变化与上下限）；键盘操作见 `inbox keyboard shortcuts` 组 |
-| 手机往返：页面返回按钮、浏览器返回、滚动位置、搜索上下文 | `web/src/test/inbox-mobile-navigation.test.tsx`（T-2 已有，本任务只运行） |
+| 手机往返：页面返回按钮、浏览器返回、滚动位置、搜索上下文 | `web/src/test/inbox-mobile-navigation.test.tsx`（T-2 已有；R-3 后续只为其加了组超时，见“合入后回归失败”） |
 | 列表进入详情及返回不调用发信 | `inbox-ui.test.tsx` 新增 `opening a mail and going back never calls send`（同时监视 `mailboxService.send`，并断言替身 `state.send` 的 `mutateAsync`/`mutate` 未被调用，因为该套件已用替身替换 `useSendMailMessage`） |
 
 ## 先失败后通过
@@ -18,15 +18,38 @@
 - 新增的“不调用 send”用例是对既有行为的特征化测试，对当前实现直接通过，无法先红，未人为制造失败。
 - 事后对照：把 `inbox-mobile-navigation.test.tsx` 放到 T-1 基线 `dd5ca0c` 的 `web/` 上运行，结果 8 个失败、1 个通过（12 个跳过），说明往返行为由 T-2 带来；当前版本全部通过。这是事后对照，不是改动前的红灯记录。
 
-## 实跑结果（均在 `web/` 下）
+## 合入后回归失败：复现、原因与修复
+
+基线：分支 `zgi/R1-zmail` 合入后的提交 `94e85a7`（本任务检出即该提交，工作区无其他改动）。依据：以下均为实跑。
+
+**复现。** 在 `web/` 下按项目默认超时（5 秒）跑全量，不加 `--testTimeout`：
+
+`SWC_NATIVE_BINDING_CACHE=/tmp/swc-cache pnpm --dir web exec vitest run --maxWorkers=2`
+
+结果：208 文件中 1 个失败，2099 用例中 2 个失败：
+
+- `src/test/inbox-mobile-navigation.test.tsx` › `inbox workspace on a phone` › `when a search change cancels a push that has not committed` › `lets a later tap open a mail`
+- 同文件 › `when a filter change cancels a push that has not committed` › `lets a later tap open a mail`
+- 失败信息：`Error: Test timed out in 5000ms.`
+
+**原因。** 不是产品代码错误：该文件单独运行 28 例全部通过（16 秒），但 `inbox workspace on a phone` 组的每个用例都渲染完整收件箱，耗时 0.6～2.7 秒，其中“点另一封邮件取消未提交的 push”用例还要等导航锁释放（最长 4 秒）。全量并行负载下超过 Vitest 默认 5 秒，随机有 1～3 个用例超时。原文档把它记为“未修改的偶发失败”，并靠 `--testTimeout=20000` 绕过，所以合入后用默认配置的检查仍会失败。
+
+**修复。** 只改测试：`web/src/test/inbox-mobile-navigation.test.tsx` 中 `describe('inbox workspace on a phone', { timeout: 30_000 }, ...)`，为该组设置显式超时，并写明原因；没有改产品代码、桌面行为、全局 Vitest 配置，也没有跳过或删减用例。
+
+**环境说明。** 本沙箱里 `@swc/core` 原生模块因缓存根目录权限被拒（`cache root has a parent writable by another user`），会让 `admin-area.test.tsx` 加载失败，`next build` 也无法读取 `next.config.ts`。这是环境问题，与代码无关；用 `SWC_NATIVE_BINDING_CACHE=/tmp/swc-cache`（私有临时目录）即可，未改依赖和锁文件。第一次不带该变量的全量运行因此多一个失败套件（`admin-area.test.tsx`，“Failed to load native binding”），带上后通过。
+
+## 实跑结果（均在 `web/` 下，基线 `94e85a7` 加上述测试改动）
 
 | 检查 | 结果 |
 |---|---|
-| `pnpm exec vitest run src/test/inbox-ui.test.tsx src/test/inbox-gmail-actions.test.tsx src/test/inbox-mark-unread.test.tsx src/test/inbox-mobile-navigation.test.tsx` | 4 文件、165 用例全部通过（当前提交，本次补测后）。历史记录：补测前 157 例（上一次交付），合入新基线后 164 例，均通过 |
-| 全量 `pnpm exec vitest run --maxWorkers=2 --testTimeout=20000`（当前提交，本次重跑） | 208 文件、2099 用例全部通过。此前默认 5000ms 超时下曾有 1～3 个 `inbox-mobile-navigation` 用例在全量负载下超时（单独运行均通过） |
-| `pnpm type-check`（当前提交，本次重跑） | 通过 |
-| `pnpm lint`（当前提交，本次重跑） | 0 错误，6 个既有警告（未使用变量，不在本任务文件内）；i18n、主题对比度守卫通过 |
-| `pnpm build`（当前提交，本次重跑） | 通过。首次因拉取 Google Fonts 被拒失败（环境网络），批准后重试一次通过 |
+| 修复前：`SWC_NATIVE_BINDING_CACHE=/tmp/swc-cache pnpm exec vitest run --maxWorkers=2` | 失败：2 个用例超时（见上），其余 2097 通过（实跑） |
+| 修复后：同一命令（默认超时） | 208 文件、2099 用例全部通过（实跑） |
+| `pnpm type-check` | 通过（实跑） |
+| `pnpm lint` | 0 错误，6 个既有警告（未使用变量，不在本任务文件内）；i18n、主题对比度守卫通过（实跑） |
+| `SWC_NATIVE_BINDING_CACHE=/tmp/swc-cache pnpm build` | 通过，含代理清单检查和路由体积预算检查（实跑）。构建在本次未需要联网拉取字体 |
+| 四个收件箱文件 `inbox-ui`、`inbox-gmail-actions`、`inbox-mark-unread`、`inbox-mobile-navigation` | 包含在上面的全量运行内，全部通过（实跑） |
+
+历史记录（早先交付的实跑，非本次）：补测前 157 例，合入新基线后 164 例，补测后 165 例，均通过。
 
 ## 真实浏览器实跑（Chromium，生产构建）
 
@@ -59,5 +82,4 @@
 ## 未执行项
 
 - 桌面基线截图对比（`E2E_DESKTOP_CAPTURE_DIR`/`E2E_DESKTOP_BASELINE_DIR`）：未做，需要 T-1 之前基线的另一套构建；桌面行布局用例（1024/1440）已通过。
-- 全量测试默认 5 秒超时的偶发失败：根因在 T-2 的 `inbox-mobile-navigation.test.tsx`（不在本任务范围内），未修改。
 - 浏览器检查中途连续大量登录后，项目自带 e2e 有一次因登录跳转超时失败 2 个，隔离重跑 8 通过，判断为登录限流，不是产品问题。
