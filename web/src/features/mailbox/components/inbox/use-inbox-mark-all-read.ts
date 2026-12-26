@@ -55,6 +55,7 @@ export function useInboxMarkAllRead({
   operationLock: { current: boolean };
 }) {
   const client = useQueryClient();
+  const pendingWrites = useIsMutating();
   const scope = JSON.stringify([organizationId, filters]);
   const token = useMemo(() => ({ scope }), [scope]);
   const current = useRef<typeof token | null>(null);
@@ -92,8 +93,15 @@ export function useInboxMarkAllRead({
     query.isError ||
     (localFeedback?.unknownAt !== undefined && localFeedback.unknownAt === query.dataUpdatedAt);
   const count = unknown ? undefined : query.data;
-  const canRun =
-    enabled && listReady && !busy && !query.isFetching && count !== undefined && count > 0;
+  const canStart = (writes: number, locked: boolean) =>
+    enabled &&
+    listReady &&
+    !locked &&
+    writes === 0 &&
+    !query.isFetching &&
+    count !== undefined &&
+    count > 0;
+  const canRun = canStart(pendingWrites, busy);
 
   const operation = useMutation({
     meta: { ...LOCAL_ERROR_HANDLING_META, lock: operationLockRef },
@@ -158,7 +166,7 @@ export function useInboxMarkAllRead({
   });
 
   const run = async () => {
-    if (!canRun || operationLockRef.current || client.isMutating() > 0) return;
+    if (!canStart(client.isMutating(), operationLockRef.current)) return;
     operationLockRef.current = true;
     await operation.mutateAsync();
   };

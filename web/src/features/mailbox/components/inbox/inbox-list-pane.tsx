@@ -177,30 +177,22 @@ export function InboxListPane({
   // A date or attachment filter that hides every row is not an empty mailbox.
   const dateOrFiles = urlState.date !== null || urlState.attachments;
   const narrowed = urlState.q === '' && dateOrFiles;
-  const emptyTitle =
+  const emptyKind =
     urlState.q !== ''
-      ? t('inbox.empty.search')
+      ? 'search'
       : narrowed
-        ? t('inbox.empty.filtered')
+        ? 'filtered'
         : urlState.assignment
-          ? t(`inbox.empty.${urlState.assignment}`)
+          ? urlState.assignment
           : urlState.unread
-            ? t('inbox.empty.unread')
+            ? 'unread'
             : urlState.view === 'all'
-              ? t('inbox.empty.view')
-              : t(`inbox.empty.${urlState.view}`);
-  const emptyHint =
-    urlState.q !== ''
-      ? t(dateOrFiles ? 'inbox.empty.searchFilteredHint' : 'inbox.empty.searchHint')
-      : narrowed
-        ? t('inbox.empty.filteredHint')
-        : urlState.assignment
-          ? t(`inbox.empty.${urlState.assignment}Hint`)
-          : urlState.unread
-            ? t('inbox.empty.unreadHint')
-            : urlState.view === 'all'
-              ? t('inbox.empty.viewHint')
-              : t(`inbox.empty.${urlState.view}Hint`);
+              ? 'view'
+              : urlState.view;
+  const emptyTitle = t(`inbox.empty.${emptyKind}`);
+  const emptyHint = t(
+    `inbox.empty.${emptyKind === 'search' && dateOrFiles ? 'searchFiltered' : emptyKind}Hint`
+  );
 
   let list: React.ReactNode;
   if (inboxPending || resetting) {

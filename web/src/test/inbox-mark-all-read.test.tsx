@@ -79,6 +79,27 @@ function setupPane() {
 }
 
 describe('mobile mark-all-read list entry', () => {
+  it('disables while an existing star write is pending, then executes with one click', async () => {
+    vi.spyOn(mailboxService, 'listInbox').mockResolvedValue(page([row(1)]));
+    const update = vi.spyOn(mailboxService, 'updateMessages').mockResolvedValue({ updated: 1 });
+    const { client } = setupPane();
+    const action = await screen.findByRole('button', { name: 'Mark all as read' });
+    await waitFor(() => expect(action).toBeEnabled());
+    const hold = deferred<void>();
+    const star = client.getMutationCache().build(client, {
+      mutationFn: () => hold.promise,
+    });
+    let pending!: Promise<void>;
+    act(() => { pending = star.execute(undefined); });
+    await waitFor(() => expect(action).toBeDisabled());
+    fireEvent.click(action);
+    expect(update).not.toHaveBeenCalled();
+    await act(async () => { hold.resolve(); await pending; });
+    await waitFor(() => expect(action).toBeEnabled());
+    fireEvent.click(action);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  });
+
   it('keeps the real button busy after a desktop round trip during a pending write', async () => {
     const list = vi.spyOn(mailboxService, 'listInbox').mockResolvedValue(page([row(1)]));
     const hold = deferred<{ updated: number }>();
