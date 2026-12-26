@@ -27,6 +27,7 @@ import type {
   InboxBulkAction,
   InboxQuickAction,
 } from '@/features/mailbox/components/inbox/use-inbox-actions';
+import type { useInboxMarkAllRead } from '@/features/mailbox/components/inbox/use-inbox-mark-all-read';
 import {
   InboxList,
   InboxListHeader,
@@ -53,6 +54,9 @@ import { cn } from '@/utils';
 const InboxBulkBar = lazy(async () => ({
   default: (await import('@/features/mailbox/components/inbox/inbox-bulk-bar')).InboxBulkBar,
 }));
+const InboxMarkAllRead = lazy(
+  () => import('@/features/mailbox/components/inbox/use-inbox-mark-all-read')
+);
 // The triage tabs load only for an organization with AI triage on.
 const InboxTriageTabs = lazy(async () => ({
   default: (await import('@/features/mailbox/components/inbox-triage')).InboxTriageTabs,
@@ -69,6 +73,7 @@ const WebPushBanner = lazy(async () => ({
 }));
 
 export function InboxListPane({
+  markAllRead,
   id,
   organizationId,
   title,
@@ -117,6 +122,7 @@ export function InboxListPane({
   copilotOpen = false,
   onToggleCopilot,
 }: {
+  markAllRead?: Parameters<typeof useInboxMarkAllRead>[0];
   id: string;
   organizationId: number;
   title: string;
@@ -311,6 +317,11 @@ export function InboxListPane({
         copilotOpen={copilotOpen}
         onToggleCopilot={onToggleCopilot}
       />
+      {markAllRead ? (
+        <Suspense fallback={null}>
+          <InboxMarkAllRead {...markAllRead} />
+        </Suspense>
+      ) : null}
       {connectionList.some(connection => connection.status === 'needs_reconnect') ? (
         <Suspense fallback={null}>
           <ExternalReconnectBanner

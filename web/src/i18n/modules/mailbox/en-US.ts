@@ -117,6 +117,15 @@ const messages = {
       'You see the mailboxes of this team to run them, not to read them. Open Manage mailboxes to change their access.',
   },
   inbox: {
+    markAllRead: {
+      action: 'Mark all as read',
+      count: 'Unread in current results',
+      loading: 'Counting…',
+      unknown: 'Unknown',
+      busy: 'Marking as read…',
+      failed: 'Unread count unknown. Refresh to retry.',
+      incomplete: 'Incomplete. Saved changes kept; retry unread messages.',
+    },
     title: 'Inbox',
     description: 'Mail from every mailbox you read, newest first.',
     showSidebar: 'Show mailboxes',

@@ -215,6 +215,7 @@ function UnifiedInbox({ canManage, scope }: { canManage: boolean; scope: ReadySc
         listId={listId}
         list={
           <InboxListPane
+            markAllRead={state.markAllRead}
             id={listId}
             organizationId={state.organizationId}
             title={state.title}

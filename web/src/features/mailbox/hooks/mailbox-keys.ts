@@ -138,6 +138,9 @@ export const mailboxKeys = {
     [...mailboxKeys.organization(organizationId), 'inbox-counts'] as const,
   inboxCounts: (organizationId: number, tz: string) =>
     [...mailboxKeys.allInboxCounts(organizationId), tz] as const,
+  /** Exact filtered message counts, separate from infinite-list cache entries. */
+  resultUnread: (organizationId: number, filters: InboxFilters) =>
+    [...mailboxKeys.allInboxCounts(organizationId), 'result-unread', filters] as const,
   log: (organizationId: number) => [...mailboxKeys.organization(organizationId), 'log'] as const,
   logPage: (organizationId: number, filters: MailLogFilters, page: number) =>
     [
