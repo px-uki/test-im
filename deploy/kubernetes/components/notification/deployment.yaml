@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fastbuild-notification-worker
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fastbuild-notification-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fastbuild-notification-worker
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: fastbuild-api
+          command: ["/app/fastbuild"]
+          args: ["notification:work", "--batch=25", "--poll=2s"]
+          env:
+            - name: OPTIONAL_STARTERS
+              value: notification
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: fastbuild-app-db-secrets
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fastbuild-app-db-secrets
+                  key: DB_PASSWORD
+          envFrom:
+            - configMapRef:
+                name: fastbuild-api-config
+            - secretRef:
+                name: fastbuild-mail-secrets
+                optional: true
+            - secretRef:
+                name: fastbuild-web-push-secrets
+                optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,12 @@
+{
+  "firstLoadUncompressedJavaScript": {
+    "maximumAnyRouteBytes": 1150000,
+    "routeBudgetsBytes": {
+      "/": 700000,
+      "/login": 900000,
+      "/register": 900000,
+      "/console": 1000000,
+      "/console/admin/members": 1120000
+    }
+  }
+}

@@ -1,0 +1,22 @@
+# Webhook starter: the signed delivery worker and its retention job. Add it to an overlay's
+# components and include `organization,webhook` in OPTIONAL_STARTERS.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - deployment.yaml
+  - cronjob.yaml
+
+patches:
+  - target:
+      kind: Deployment
+      name: fastbuild-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: WEBHOOK_ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: fastbuild-webhook-secrets
+              key: WEBHOOK_ENCRYPTION_KEY
