@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { MockMailboxStore } from '@/features/mailbox/server/mock-mailbox-store';
 
@@ -25,6 +25,58 @@ function createdId(mailboxes: MockMailboxStore, localPart = 'hello'): number {
 }
 
 describe('mock demo inbox', () => {
+  it.each([
+    { demo: 'false', adapter: 'false', nodeEnv: 'development' },
+    { demo: 'true', adapter: 'true', nodeEnv: 'development' },
+    { demo: 'true', adapter: 'false', nodeEnv: 'production' },
+  ] as const)('does not precreate fixtures outside the mock demo: $demo / $adapter / $nodeEnv', async ({ demo, adapter, nodeEnv }) => {
+    vi.resetModules();
+    vi.stubEnv('MOCK_DEMO_INBOX', demo);
+    vi.stubEnv('MOCK_BFF_ENABLED', 'false');
+    vi.stubEnv('API_ADAPTER_ENABLED', adapter);
+    vi.stubEnv('AUTH_ADAPTER_ENABLED', adapter);
+    vi.stubEnv('API_UPSTREAM_URL', 'http://127.0.0.1:8025/v1');
+    vi.stubEnv('NODE_ENV', nodeEnv);
+    try {
+      const { mockMailboxStore } = await import('@/features/mailbox/server/mock-mailbox-store');
+      expect(mockMailboxStore.list(1, viewer)).toEqual([]);
+      expect(mockMailboxStore.list(2, viewer)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it('prepares the default team and personal test inboxes only in demo mode', async () => {
+    vi.resetModules();
+    vi.stubEnv('MOCK_DEMO_INBOX', 'true');
+    vi.stubEnv('API_ADAPTER_ENABLED', 'false');
+    vi.stubEnv('AUTH_ADAPTER_ENABLED', 'false');
+    try {
+      const { mockMailboxStore } = await import('@/features/mailbox/server/mock-mailbox-store');
+      const { mockOrganizationStore } = await import('@/features/organization/server/mock-organization-store');
+      const { authenticateMockIdentity, resolveMockLoginCredentials } = await import('@/features/auth/server/mock-identity');
+      const credentials = resolveMockLoginCredentials({ authMode: 'mock-session' })!;
+      const user = authenticateMockIdentity(credentials.email, credentials.password)!;
+      const personal = mockOrganizationStore.list(user, 1, 50).items.find(item => item.kind === 'personal');
+      const { pickOrganization } = await import('@/features/organization/utils/active-organization');
+      const active = pickOrganization(mockOrganizationStore.list(user, 1, 50).items, null)!;
+      expect(personal).toBeDefined();
+      expect(active.id).not.toBe(personal!.id);
+      for (const organization of [active, personal!]) {
+        const context = mockOrganizationStore.resolveContext(user, organization.id)!;
+        const mailboxes = mockMailboxStore.list(organization.id, { userId: context.user_id, role: context.role });
+        expect(mailboxes).toHaveLength(1);
+        const page = mockMailboxStore.listMessages(organization.id, mailboxes[0].id,
+          { userId: context.user_id, role: context.role }, { placement: 'default' }, 1, 50);
+        expect(page.ok && page.value.items.length).toBe(6);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('keeps the single welcome message by default', () => {
     const mailboxes = store(false);
     const id = createdId(mailboxes);

@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { isMockBffEnabled } from '@/config/mock-bff';
+import { serverEnv } from '@/config/server-env';
+import { authenticateMockIdentity, resolveMockLoginCredentials } from '@/features/auth/server/mock-identity';
 import type {
   CreateMailboxInput,
   InboxCounts,
@@ -637,6 +640,24 @@ export class MockMailboxStore {
 }
 
 export const mockMailboxStore = new MockMailboxStore();
+// Demo fixtures belong to the preset identity's spaces, never a caller-selected mailbox.
+if (serverEnv.MOCK_DEMO_INBOX && !serverEnv.API_ADAPTER_ENABLED && isMockBffEnabled()) {
+  const credentials = resolveMockLoginCredentials({ authMode: 'mock-session' });
+  const user = credentials && authenticateMockIdentity(credentials.email, credentials.password);
+  if (user) {
+    mockOrganizationStore.ensurePersonal(user);
+    for (const organization of mockOrganizationStore.list(user, 1, 50).items) {
+      const context = mockOrganizationStore.resolveContext(user, organization.id);
+      if (!context) continue;
+      mockMailboxStore.create(organization.id, { userId: context.user_id, role: context.role }, {
+        local_part: `demo-${organization.id}`,
+        display_name: 'Demo inbox',
+        type: 'personal',
+        owner_user_id: context.user_id,
+      });
+    }
+  }
+}
 mockOrganizationStore.onMemberJoined((organizationId, userId, email) => {
   mockMailboxStore.claimReserved(organizationId, userId, email);
 });
