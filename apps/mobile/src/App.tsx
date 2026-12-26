@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator, AppState, BackHandler, Button, FlatList, KeyboardAvoidingView,
-  NativeModules, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View,
+  NativeModules, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { createAuthController, type AuthController, type AuthError } from './auth/controller.ts';
 import { createSessionStorage } from './auth/storage.ts';
@@ -100,7 +100,7 @@ function NativeMailbox({ controller }: { controller: AuthController }) {
         ListEmptyComponent={<Text style={styles.body}>暂无测试邮件</Text>}
         renderItem={({ item }) => <View style={styles.row}>
           <Text style={styles.body}>{item.from}</Text>
-          <Text>{new Date(item.created_at).toLocaleString()} · {item.read ? '已读' : '未读'}</Text>
+          <Text style={styles.body}>{new Date(item.created_at).toLocaleString()} · {item.read ? '已读' : '未读'}</Text>
           <Button title={item.subject} onPress={() => {
             if (selected.current !== null) return;
             selected.current = item.id; setSelection(item.id);
@@ -118,7 +118,7 @@ export default function App() {
     });
     return () => listener.remove();
   }, []);
-  return <SafeAreaView style={styles.root}>
+  return <View style={styles.root}>
     {state.phase === 'signedIn' ? <NativeMailbox controller={auth} /> :
       state.phase === 'signedOut' || state.phase === 'signingIn' ? <Login controller={auth} /> :
         <View style={styles.content}>
@@ -130,7 +130,7 @@ export default function App() {
             }} />
           </> : <><ActivityIndicator /><Text style={styles.body}>{state.phase === 'signingOut' ? '正在清除登录状态…' : '正在恢复登录状态…'}</Text></>}
         </View>}
-  </SafeAreaView>;
+  </View>;
 }
 
 const styles = StyleSheet.create({

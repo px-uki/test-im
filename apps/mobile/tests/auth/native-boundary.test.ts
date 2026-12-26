@@ -33,3 +33,23 @@ test('Android release has no permissions or backup and stores one private commit
   assert.match(storage, /newSingleThreadExecutor/);
   assert.match(read('android/app/src/main/java/com/zmail/mobile/MainApplication.java'), /new DemoSessionPackage/);
 });
+
+test('Android shared root handles system bars and cutouts before rendering every screen', () => {
+  const activity = read('android/app/src/main/java/com/zmail/mobile/MainActivity.java');
+  assert.match(activity, /findViewById\(android\.R\.id\.content\)/);
+  assert.match(activity, /setOnApplyWindowInsetsListener/);
+  assert.match(activity, /setDecorFitsSystemWindows\(false\)/);
+  assert.match(activity, /WindowInsets\.Type\.systemBars\(\)\s*\|\s*WindowInsets\.Type\.displayCutout\(\)/);
+  assert.match(activity, /Build\.VERSION\.SDK_INT >= 30/);
+  assert.match(activity, /getSystemWindowInsetTop\(\)/);
+  assert.match(activity, /root\.setPadding\(left, top, right, bottom\)/);
+  assert.match(activity, /content\.requestApplyInsets\(\)/);
+  assert.doesNotMatch(read('src/App.tsx'), /SafeAreaView/);
+});
+
+test('inbox timestamp and read state use explicit text color on the white surface', () => {
+  const app = read('src/App.tsx');
+  assert.match(app, /<Text style=\{styles\.body\}>\{new Date\(item\.created_at\)/);
+  assert.match(app, /body:\s*\{[^}]*color: '#243b53'/);
+  assert.match(app, /root:\s*\{[^}]*backgroundColor: '#ffffff'/);
+});

@@ -54,3 +54,39 @@
 
 R-9 继续实现未读筛选和原位返回；R-10 负责最终测试签名与独立安装包交付。
 本次没有执行 git commit、git push，不改上游，不向旧分支交付。
+
+## 评审返工记录（2026-12-26）
+
+本轮从 `ab935f6` 继续，修改前 `git status --short` 为空，无合并冲突。
+只修改 `apps/mobile/`，不改会话接口、测试数据或依赖。
+
+- #1：`MainActivity.java` 在共同原生内容容器应用系统栏及刘海 Insets。
+  API 30+ 显式使用全面屏布局及 `systemBars() | displayCutout()`，旧版使用
+  平台系统窗口 Insets；每次分发直接替换四边 padding，避免旋转累计。
+  `App.tsx` 移除安卓不生效的 RN `SafeAreaView`，三个页面共用原生边界。
+- #2：邮件时间及已读状态复用 `styles.body`，显式文字色 `#243b53`
+  与页面白底搭配，不再继承 DayNight 的默认文字颜色。
+- `tests/auth/native-boundary.test.ts` 增加两项静态回归检查。
+  首次运行因缺少 TypeScript 依赖失败；冻结安装后，修改实现前
+  18 项通过、两项新增断言失败。实现后首次运行 19 项通过，剩余失败
+  是测试误用根容器局部变量名，修正为实际的 `content` 后 20 项全部通过。
+  这些是源码边界检查，不是 Android 原生 UI 运行证据。
+
+本轮实跑：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出码 0，全部依赖复用现有 store，锁文件未变。 |
+| `pnpm --dir apps/mobile test` | 最终退出码 0，20 通过、0 失败，并行上限 2。 |
+| `pnpm --dir apps/mobile type-check` | 退出码 0。 |
+| `pnpm --dir apps/mobile lint` | 退出码 0。 |
+| `pnpm --dir apps/mobile bundle` | 退出码 0，`Done writing bundle output`；有 punycode 和颜色环境警告，不代表 APK 构建成功。 |
+| `pnpm --dir apps/mobile build` | 退出码 1，`gradle: not found`，未完成原生编译。 |
+| `ls -l /dev/kvm` | 退出码 2，设备不存在，未验证模拟器可运行。 |
+| `git diff --check` | 退出码 0。 |
+
+Android SDK 解压及 mail-core 独立类型检查仍待原有人工决定，本轮未重试。
+Android 15 三个页面的系统栏、刘海屏/旋转、手势/三键导航，以及深浅色
+模式可读性均待设备验证；同时保留前述真实持久化、强停重开、系统返回和
+离线 APK 验收缺口。原生工具链未就绪，不声称 K-3 全部检查通过。
+本轮未运行 Web/API/Admin 或仓库全量检查；没有用浏览器预览代替原生验证。
