@@ -1,0 +1,35 @@
+apply plugin: 'com.android.application'
+apply plugin: 'com.facebook.react'
+
+react {
+    root = file('../..')
+    reactNativeDir = file('../../node_modules/react-native')
+    codegenDir = file('../../node_modules/@react-native/codegen')
+    cliFile = file('../../node_modules/react-native/cli.js')
+    extraPackagerArgs = ['--max-workers', '2']
+}
+
+android {
+    namespace 'com.zmail.mobile'
+    compileSdk rootProject.ext.compileSdkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    ndkVersion rootProject.ext.ndkVersion
+    defaultConfig {
+        applicationId 'com.zmail.mobile'
+        minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName '0.1.0'
+    }
+    // R-10 supplies the test signing configuration from its build environment.
+    buildTypes { release { minifyEnabled false } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation('com.facebook.react:react-android')
+    implementation('com.facebook.react:hermes-android')
+}

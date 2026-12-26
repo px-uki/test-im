@@ -1,0 +1,8 @@
+pluginManagement { includeBuild('../node_modules/@react-native/gradle-plugin') }
+plugins { id('com.facebook.react.settings') }
+extensions.configure(com.facebook.react.ReactSettingsExtension) { settings ->
+    settings.autolinkLibrariesFromCommand(['pnpm', 'exec', 'react-native', 'config'])
+}
+rootProject.name = 'ZmailMobile'
+include ':app'
+includeBuild('../node_modules/@react-native/gradle-plugin')
