@@ -1,7 +1,7 @@
 'use client';
 
-import { createElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createElement, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/button';
 import { LOCAL_ERROR_HANDLING_META } from '@/config/query-meta';
@@ -37,7 +37,7 @@ async function collectUnread(organizationId: number, filters: InboxFilters, acti
 }
 
 function unreadCount(mailboxes: Map<number, Set<number>>) {
-  return Array.from(mailboxes.values()).reduce((total, ids) => total + ids.size, 0);
+  return [...mailboxes.values()].reduce((total, ids) => total + ids.size, 0);
 }
 
 /** Exact mobile result counts and a server-confirmed, scope-bound mark-all operation. */
@@ -64,7 +64,12 @@ export function useInboxMarkAllRead({
       current.current = null;
     };
   }, [token]);
-  const [busy, setBusy] = useState(false);
+  // The workspace lock outlives the mobile area. Observe the same pending mutation after
+  // a desktop round trip, rather than resetting local busy state when this hook remounts.
+  const busy =
+    useIsMutating({
+      predicate: mutation => mutation.options.meta?.lock === operationLockRef,
+    }) > 0;
   const [feedback, setFeedback] = useState<{
     scope: string;
     incomplete: boolean;
@@ -90,73 +95,77 @@ export function useInboxMarkAllRead({
   const canRun =
     enabled && listReady && !busy && !query.isFetching && count !== undefined && count > 0;
 
+  const operation = useMutation({
+    meta: { ...LOCAL_ERROR_HANDLING_META, lock: operationLockRef },
+    mutationFn: async () => {
+      setFeedback({ scope, incomplete: false });
+      const active = () => current.current === token;
+      const touched = new Set<number>();
+      let incomplete = false;
+      try {
+        await client.cancelQueries({ queryKey, exact: true });
+        const groups = await collectUnread(organizationId, unreadFilters, active);
+        for (const [mailboxId, ids] of groups) {
+          const messages = [...ids];
+          for (let offset = 0; offset < messages.length; offset += 100) {
+            if (!active()) return;
+            touched.add(mailboxId);
+            try {
+              const batch = messages.slice(offset, offset + 100);
+              const response = await mailboxService.updateMessages(organizationId, mailboxId, {
+                message_ids: batch,
+                read: true,
+              });
+              if (response.updated !== batch.length) throw invalidResponse();
+            } catch {
+              incomplete = true;
+              break; // Other mailboxes can still complete; committed batches stay committed.
+            }
+          }
+        }
+      } catch {
+        incomplete = true;
+      } finally {
+        try {
+          // No optimistic snapshots: invalidate the original organization, including details.
+          await Promise.all(
+            [...touched].map(mailboxId => invalidateMail(client, organizationId, mailboxId))
+          );
+          await client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
+          if (active()) {
+            try {
+              const confirmed = unreadCount(
+                await collectUnread(organizationId, unreadFilters, active)
+              );
+              if (active()) {
+                client.setQueryData(queryKey, confirmed);
+                setFeedback({ scope, incomplete });
+              }
+            } catch {
+              if (active())
+                setFeedback({
+                  scope,
+                  incomplete: true,
+                  unknownAt: client.getQueryState(queryKey)?.dataUpdatedAt ?? 0,
+                });
+            }
+          }
+        } finally {
+          operationLockRef.current = false;
+        }
+      }
+    },
+  });
+
   const run = async () => {
     if (!canRun || operationLockRef.current || client.isMutating() > 0) return;
     operationLockRef.current = true;
-    setBusy(true);
-    setFeedback({ scope, incomplete: false });
-    const active = () => current.current === token;
-    const touched = new Set<number>();
-    let incomplete = false;
-    try {
-      await client.cancelQueries({ queryKey, exact: true });
-      const groups = await collectUnread(organizationId, unreadFilters, active);
-      for (const [mailboxId, ids] of groups) {
-        const messages = [...ids];
-        for (let offset = 0; offset < messages.length; offset += 100) {
-          if (!active()) return;
-          touched.add(mailboxId);
-          try {
-            const batch = messages.slice(offset, offset + 100);
-            const response = await mailboxService.updateMessages(organizationId, mailboxId, {
-              message_ids: batch,
-              read: true,
-            });
-            if (response.updated !== batch.length) throw invalidResponse();
-          } catch {
-            incomplete = true;
-            break; // Other mailboxes can still complete; committed batches stay committed.
-          }
-        }
-      }
-    } catch {
-      incomplete = true;
-    } finally {
-      try {
-        // No optimistic snapshots: invalidate the original organization, including details.
-        await Promise.all(
-          [...touched].map(mailboxId => invalidateMail(client, organizationId, mailboxId))
-        );
-        await client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
-        if (active()) {
-          try {
-            const confirmed = unreadCount(
-              await collectUnread(organizationId, unreadFilters, active)
-            );
-            if (active()) {
-              client.setQueryData(queryKey, confirmed);
-              setFeedback({ scope, incomplete });
-            }
-          } catch {
-            if (active())
-              setFeedback({
-                scope,
-                incomplete: true,
-                unknownAt: client.getQueryState(queryKey)?.dataUpdatedAt ?? 0,
-              });
-          }
-        }
-      } finally {
-        operationLockRef.current = false;
-        setBusy(false);
-      }
-    }
+    await operation.mutateAsync();
   };
 
-  const refetch = query.refetch;
-  const refresh = useCallback(() => {
-    if (enabled && !operationLockRef.current) void refetch();
-  }, [enabled, operationLockRef, refetch]);
+  const refresh = () => {
+    if (enabled && !operationLockRef.current) void query.refetch();
+  };
 
   return {
     count,
@@ -172,7 +181,7 @@ export function useInboxMarkAllRead({
 
 /** Load the mobile-only query and operation outside the desktop's first-load graph. */
 export default function InboxMarkAllRead(options: Parameters<typeof useInboxMarkAllRead>[0]) {
-  const t = useT('mailbox');
+  const t = useT('mailbox.inbox.markAllRead');
   const state = useInboxMarkAllRead(options);
   return createElement(
     'div',
@@ -183,8 +192,8 @@ export default function InboxMarkAllRead(options: Parameters<typeof useInboxMark
       createElement(
         'span',
         { role: 'status', className: 'text-xs text-text-secondary' },
-        `${t('inbox.markAllRead.count')}: `,
-        state.loading ? t('inbox.markAllRead.loading') : state.count ?? t('inbox.markAllRead.unknown')
+        `${t('count')}: `,
+        state.loading ? t('loading') : state.count ?? t('unknown')
       ),
       createElement(
         Button,
@@ -196,14 +205,14 @@ export default function InboxMarkAllRead(options: Parameters<typeof useInboxMark
           'aria-busy': state.busy,
           onClick: () => void state.run(),
         },
-        t(state.busy ? 'inbox.markAllRead.busy' : 'inbox.markAllRead.action')
+        t(state.busy ? 'busy' : 'action')
       )
     ),
     state.incomplete || state.failed
       ? createElement(
           'p',
           { role: 'alert', className: 'text-xs text-text-secondary' },
-          t(state.failed ? 'inbox.markAllRead.failed' : 'inbox.markAllRead.incomplete')
+          t(state.failed ? 'failed' : 'incomplete')
         )
       : null
   );

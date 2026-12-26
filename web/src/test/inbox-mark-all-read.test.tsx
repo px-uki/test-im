@@ -1,11 +1,15 @@
 import { type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { mailboxKeys } from '@/features/mailbox/hooks/mailbox-keys';
 import { mailboxService } from '@/features/mailbox/services/mailbox-service';
 import type { InboxFilters, InboxItem } from '@/features/mailbox/types';
+import { InboxListPane } from '@/features/mailbox/components/inbox/inbox-list-pane';
+import { readInboxUrl } from '@/features/mailbox/components/inbox/inbox-url';
+import { messages } from '@/i18n/modules';
 
 let useInboxMarkAllRead: typeof import('@/features/mailbox/components/inbox/use-inbox-mark-all-read').useInboxMarkAllRead;
 beforeAll(async () => {
@@ -42,7 +46,116 @@ function setup(initialFilters = filters) {
   }), { wrapper, initialProps: { scopeFilters: initialFilters, listReady: true } });
   return { ...hook, client, operationLock };
 }
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+/** Exercise the real list-pane entry, including its lazy operation area. */
+function setupPane() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const operationLock = { current: false };
+  const noop = () => undefined;
+  function Pane({ width = 390, listReady = true }: { width?: number; listReady?: boolean }) {
+    return <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en-US" timeZone="UTC" messages={messages as unknown as AbstractIntlMessages}>
+        <InboxListPane
+          markAllRead={width < 1024 ? {
+            organizationId: 10, filters, enabled: true, listReady, operationLock,
+          } : undefined}
+          id="inbox-list" organizationId={10} title="Inbox" narrowedTo={null}
+          urlState={readInboxUrl(new URLSearchParams('q=invoice'))}
+          counts={undefined} triageCounts={null} assignmentTabs={false}
+          zoneReady timeZone="UTC" inboxPending={false} inboxFetching={false}
+          inboxHasData inboxError={null} resetting={false} pages={[page([])]} rows={[]}
+          roleTags={new Map()} showMailbox={false} sendableIds={new Set()}
+          openItem={null} readable={[]} isFetchingNextPage={false}
+          connectionList={[]} connectors={[]} searchRef={{ current: null }}
+          onRefresh={noop} onRefetchInbox={noop} onSetListing={noop} onBox={noop}
+          onOpenRow={noop} onLoadMore={noop} heading="Inbox" headerActions={null}
+          onReconnectWithPassword={noop} mailboxHref={() => '/mailboxes'}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>;
+  }
+  return { ...render(<Pane />), Pane, operationLock, client };
+}
+
+describe('mobile mark-all-read list entry', () => {
+  it('keeps the real button busy after a desktop round trip during a pending write', async () => {
+    const list = vi.spyOn(mailboxService, 'listInbox').mockResolvedValue(page([row(1)]));
+    const hold = deferred<{ updated: number }>();
+    const update = vi.spyOn(mailboxService, 'updateMessages').mockReturnValue(hold.promise);
+    const { rerender, Pane } = setupPane();
+    const action = await screen.findByRole('button', { name: 'Mark all as read' });
+    await waitFor(() => expect(action).toBeEnabled());
+    expect(screen.getByText('Unread in current results: 1')).toHaveAttribute('role', 'status');
+    fireEvent.click(action);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Marking as read…' })).toBeDisabled();
+    rerender(<Pane width={1024} />);
+    expect(screen.queryByRole('button', { name: /Mark.*read/u })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unread in current results/u)).not.toBeInTheDocument();
+    rerender(<Pane width={390} />);
+    const busy = await screen.findByRole('button', { name: 'Marking as read…' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(busy);
+    expect(update).toHaveBeenCalledTimes(1);
+    list.mockResolvedValue(page([row(2)]));
+    await act(async () => { hold.resolve({ updated: 1 }); await hold.promise; });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeEnabled());
+    expect(screen.getByText('Unread in current results: 1')).toBeInTheDocument();
+    rerender(<Pane width={1440} />);
+    expect(screen.queryByText(/Unread in current results/u)).not.toBeInTheDocument();
+  });
+
+  it('connects the native focusable button to writes, reports failure and retries the real remainder', async () => {
+    let remaining = [row(1)];
+    vi.spyOn(mailboxService, 'listInbox').mockImplementation(async () => page(remaining));
+    const update = vi.spyOn(mailboxService, 'updateMessages').mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(async () => { remaining = []; return { updated: 1 }; });
+    setupPane();
+    const action = await screen.findByRole('button', { name: 'Mark all as read' });
+    await waitFor(() => expect(action).toBeEnabled());
+    expect(action.tagName).toBe('BUTTON');
+    expect(action).toHaveAttribute('type', 'button');
+    expect(action).toHaveClass('min-h-11', 'min-w-11', 'focus-ring');
+    action.focus();
+    expect(action).toHaveFocus();
+    // Native buttons dispatch click for keyboard activation; browser checks cover key defaults.
+    fireEvent.click(action);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incomplete. Saved changes kept; retry unread messages.');
+    await waitFor(() => expect(action).toBeEnabled());
+    expect(screen.getByText('Unread in current results: 1')).toBeInTheDocument();
+    fireEvent.click(action);
+    await waitFor(() => expect(screen.getByText('Unread in current results: 0')).toBeInTheDocument());
+    expect(action).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith(10, 7, { message_ids: [1], read: true });
+  });
+
+  it('disables the entry while either list or count is loading and reports unknown counts', async () => {
+    const hold = deferred<ReturnType<typeof page>>();
+    const list = vi.spyOn(mailboxService, 'listInbox').mockReturnValue(hold.promise);
+    const update = vi.spyOn(mailboxService, 'updateMessages').mockResolvedValue({ updated: 1 });
+    const { rerender, Pane, client } = setupPane();
+    const action = await screen.findByRole('button', { name: 'Mark all as read' });
+    expect(action).toBeDisabled();
+    expect(screen.getByText('Unread in current results: Counting…')).toBeInTheDocument();
+    rerender(<Pane listReady={false} />);
+    await act(async () => { hold.resolve(page([row(1)])); await hold.promise; });
+    await screen.findByText('Unread in current results: 1');
+    expect(action).toBeDisabled();
+    fireEvent.click(action);
+    expect(update).not.toHaveBeenCalled();
+    rerender(<Pane />);
+    await waitFor(() => expect(action).toBeEnabled());
+    list.mockRejectedValue(new Error('offline'));
+    await act(() => client.invalidateQueries({ queryKey: mailboxKeys.allInboxCounts(10) }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unread count unknown. Refresh to retry.');
+    expect(screen.getByText('Unread in current results: Unknown')).toBeInTheDocument();
+    expect(action).toBeDisabled();
+  });
+});
 
 describe('mark every unread message in the current inbox result', () => {
   it('collects every page before writing, preserves every effective filter and chunks long threads', async () => {
