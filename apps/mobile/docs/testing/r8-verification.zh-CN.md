@@ -90,3 +90,55 @@ Android 15 三个页面的系统栏、刘海屏/旋转、手势/三键导航，�
 模式可读性均待设备验证；同时保留前述真实持久化、强停重开、系统返回和
 离线 APK 验收缺口。原生工具链未就绪，不声称 K-3 全部检查通过。
 本轮未运行 Web/API/Admin 或仓库全量检查；没有用浏览器预览代替原生验证。
+
+## 检查补跑（评审 #3，2026-12-26）
+
+从 `1f7d3d1` 继续，修改前与两次权限等待中断后的 `git status --short`
+均为空，无合并冲突。本轮只更新本记录，没有修改实现、测试、依赖或锁文件，
+也没有新增行为需要红绿测试。以下为本轮实跑，补足前两轮未取得的结果；
+上文“本轮”均指相应历史交付，不代表此次补跑。
+
+| 检查 | 本轮真实结果 |
+| --- | --- |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出码 0，659 个包复用现有 store，锁文件未变。 |
+| `pnpm --dir apps/mobile test` | 退出码 0，20 通过、0 失败，测试并行上限 2。 |
+| `pnpm --dir apps/mobile type-check` | 退出码 0。 |
+| `pnpm --dir apps/mobile lint` | 退出码 0。 |
+| `pnpm --dir apps/mobile bundle` | 退出码 0，`Done writing bundle output`；有 punycode、颜色环境警告。 |
+| `pnpm --dir apps/mobile build` | 退出码 1，`gradle: not found`；原生构建仍未通过。 |
+| `pnpm --dir packages/mail-core test` | 退出码 1，两份测试均在加载 `.ts` 时出现 `ERR_UNKNOWN_FILE_EXTENSION`，未执行测试断言。 |
+| `node --import ./apps/mobile/tests/register.mjs --test --test-concurrency=2 packages/mail-core/tests/delta-sync.test.ts packages/mail-core/tests/optimistic.test.ts` | 退出码 0，原有两份文件的 5 项测试全部通过。复用移动工程现有 TypeScript 加载器，没有改写或跳过共享测试。 |
+| `pnpm --dir packages/mail-core type-check` | 退出码 1，`tsc: not found`；共享包未声明自己的编译器依赖。没有为运行检查而更改共享包。 |
+| `pnpm --dir web install --frozen-lockfile --prefer-offline` | 退出码 0，锁文件未变。 |
+| `pnpm --dir web exec vitest run --maxWorkers=2` | 退出码 0，208 个文件、2099 项用例全部通过，包含 `inbox-mobile-navigation.test.tsx` 和共享身份、演示数据测试。运行中仍有 `ECONNREFUSED 127.0.0.1:3000`、`example.com` DNS/fetch 错误日志，未产生失败用例，不隐去这些输出。 |
+| `pnpm --dir web type-check` | 退出码 0；这不替代 mail-core 独立配置的类型检查。 |
+| `pnpm --dir web lint` | 退出码 0，0 错误、6 个既有未使用变量警告；i18n 和主题对比度守卫通过。注册项守卫因没有 `registry/plugins` 按原脚本跳过。另有 Browserslist 数据过期提示，未更新依赖。 |
+| `pnpm --dir web build` | 退出码 0，生产编译、TypeScript、静态页面生成、代理清单和路由体积预算守卫全部通过。使用原配置，页面生成报告 27 个 worker；未改 Web 配置。 |
+
+### 共享浏览器回归准备与剩余阻塞
+
+为了运行原有 `web/e2e/inbox-mobile.e2e.ts`，已在任务私有临时目录
+初始化 PostgreSQL，创建隔离的 `zmail_r8` 数据库。既有 API 的普通 Go
+构建先因 `gcc` 无法执行 `cc1` 失败；随后沿用历史回归的 `CGO_ENABLED=0`
+方式执行 `go -C api build -p 2 -o /tmp/zmail-r8-regression.VW6y7X/fastbuild ./cmd/fastbuild`
+成功。隔离库的 `fastbuild migrate`（98 项迁移）和 `fastbuild seed` 成功，
+日志邮件提供方的回环 API 成功启动。没有使用真实邮箱或业务数据，
+没有调用发信接口；这些准备动作不是浏览器测试通过的证据。
+
+带 `NEXT_PUBLIC_OPTIONAL_FEATURES=organization,permission,mailbox`、
+`API_ADAPTER_ENABLED=true`、本地 `API_UPSTREAM_URL` 的 Web 启动命令
+进入待人工决定状态，未执行，不再请求或重试。尚未完成带两组邮箱和足够
+滚动长度邮件的合成夹具，未运行 Playwright；因此六个宽度、页面返回、
+浏览器返回、连点以及桌面基线对照均不能列为本轮通过。
+临时 API 和 PostgreSQL 在结束前停止，不保留后台任务。
+
+`pnpm --dir web exec tsc --noEmit -p ../packages/mail-core/tsconfig.json`
+同样待人工决定，未执行，不再请求或重试。它与原有移动工程编译器调用
+步骤均仍待完成；Android SDK 解压的历史步骤也保持待完成。
+未绕过这些等待，不报告共享独立类型检查、Android Lint、APK、设备安装、
+真实持久化、强停重开、退出后系统返回或离线原生 UI 验证通过。
+
+本轮未运行 API/Admin 全量或仓库级 `make check`；这些单元未修改。
+评审 #3 所指出的 mail-core 测试最终结果、Web 全量单元回归、类型、规范和
+构建证据现已补齐；共享浏览器回归及上述待决定步骤仍阻塞完整 K-3 结论，
+不声称 R-8 全部验收完成。没有执行 git commit 或 git push。
