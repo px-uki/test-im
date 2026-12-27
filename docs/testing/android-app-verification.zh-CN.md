@@ -1,9 +1,38 @@
 # R-10 安卓测试 APK 交付与验证
 
-日期：2026-12-27。本轮复核源码基线：`21b6983`。
+日期：2026-12-27。本轮复核源码基线：`76f1f68`。
 批准需求：`4908850e-9e2a-5450-a8e0-78b21124ddd4` v1，R-10。
 
-## 第三次返工复核（2026-12-27，未通过）
+## 第四次返工复核（2026-12-27）
+
+工作区起始干净，无合并冲突。复用既有打包与成品检查脚本，重新生成本机可取走的
+APK；只更新本记录，没有修改应用行为、依赖声明或锁文件，没有提交或推送。
+本节及“本轮本机产物”为当前证据；后面的历史记录不代表本轮执行结果。
+
+| 本轮实际命令 | 结果 |
+| --- | --- |
+| `pnpm --dir apps/mobile verify:apk`（构建前） | 退出 1，APK 不存在，复现评审 #1。 |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出 0，659 个包复用 store，下载 0，锁文件未变。 |
+| `pnpm --dir apps/mobile test` | 退出 0，32 项通过、0 失败、0 跳过，并行上限 2。 |
+| `pnpm --dir apps/mobile type-check` | 退出 0。 |
+| `pnpm --dir apps/mobile lint` | 退出 0。 |
+| `node --import ./apps/mobile/tests/register.mjs --test --test-concurrency=2 packages/mail-core/tests/delta-sync.test.ts packages/mail-core/tests/optimistic.test.ts` | 退出 0，5 项通过。 |
+| `pnpm --dir apps/mobile build --offline` | 退出 0，`BUILD SUCCESSFUL in 2m 36s`，67 项任务执行；包含 `assembleRelease` 和完整 `lintRelease`，Android Lint 为 0 errors、4 warnings。未下载工具链。 |
+| `pnpm --dir apps/mobile verify:apk`（构建后） | 退出 0，v2 测试签名、Release 模式、包名／SDK／ABI、内嵌运行代码、离线清单及 ZIP 对齐通过；路径和校验值见下文。 |
+| `pnpm --dir web install --frozen-lockfile --prefer-offline` | 退出 0，668 个包就绪，下载 0，锁文件未变。 |
+| `pnpm --dir web type-check` | 退出 0，实际执行项目声明的 TypeScript 检查。 |
+| `pnpm --dir web lint` | 退出 0；ESLint 为 0 errors、6 warnings，i18n 与对比度守卫通过；插件目录不存在，registry 守卫按既有逻辑跳过。未放宽配置。 |
+| `pnpm --dir web build` | 退出 0，Next.js 生产编译、TypeScript、86 个静态页面生成完成；Proxy manifest 与 route bundle budget 守卫全部通过，最大路由为 `/console/mailboxes`，1,149,929 raw bytes。 |
+
+评审 #1 已补齐实际 APK；评审 #2 已补齐 Web 类型、规范和构建的有效通过证据。
+
+mail-core 独立类型检查仍按未答复步骤保留待完成，未重复请求或执行；移动端类型
+检查与共享模块测试不等同该项。Web Vitest 按续办要求不重试。Web 共享浏览器验收
+本轮未执行，未启动 PostgreSQL/API/Web 服务或发送邮件。真机安装、断网冷启动及
+完整体验按负责人决定继续待设备验证，不能用 APK 静态检查代替。
+不能宣称全量检查或 R-10 真机验收全部通过。没有故意保留运行中任务或服务。
+
+## 第三次返工复核历史（2026-12-27，未通过）
 
 `git status --short` 退出 0、无输出，没有合并冲突。本轮只更新验证记录，
 没有修改应用行为、依赖或锁文件，没有提交或推送。
@@ -69,7 +98,7 @@ mail-core 独立类型检查权限也仍待决定，两者本轮均未重试或�
 两种返回、七天会话恢复和退出；不连接真实邮箱，不收发邮件，不下载附件。
 打开邮件不改变其已读状态，列表位置只保留在同一进程内的详情往返中。
 
-## 上轮本机产物（本轮已不存在，不能取包）
+## 本轮本机产物（第四次返工，可本机取走）
 
 相对路径：`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`。
 完整路径：
@@ -79,10 +108,10 @@ mail-core 独立类型检查权限也仍待决定，两者本轮均未重试或�
 ```
 
 文件大小：**27,728,472 字节**。
-SHA-256：`d0b892c03965374548d6073f27f4ad71d182cbed6fd516597813c398e2a4e65d`。
+SHA-256：`36464fe2d2f1d3cc741c20213761ea0b66a6512236b0694163f65d13a29d359e`。
 测试证书 SHA-256：`86021ccb7cfaff7e3487a46eee04bac1a8f17d54b78dd07c9240145dff20afef`。
-以上标识仅对应上轮成品；本轮核验路径不存在，不能作为有效交付产物。
-重新构建后必须重新计算，不承诺字节可复现。
+以上标识由本轮 `verify:apk` 实际读取；APK 已保留在该构建目录，由负责人本机取走。
+重新构建后必须重新计算，不承诺字节可复现；历史校验值不能用于本轮包。
 构建目录受现有 `.gitignore` 保护，不属于源码交付。
 
 ## 构建与成品检查
@@ -173,8 +202,8 @@ ZIP 对齐通过不等于 16 KB 页设备运行通过，也不替代实际安装
 
 - 真机安装、冷启动、断网完整体验、真实 SharedPreferences 持久化、强停重开、
   系统返回、原生滚动与界面显示，均待设备到位；本环境不运行模拟器。
-- 没有修改 Web/API/Admin、共享类型、身份或邮件快照。本轮未重复这些单元的
-  全量测试／类型／规范／构建及仓库级 `make check`，不声称全仓全绿。
+- 没有修改 Web/API/Admin、共享类型、身份或邮件快照。Web 本轮类型、规范与构建
+  结果见第四次返工记录；未运行 API/Admin 全量检查或仓库级 `make check`，不声称全仓全绿。
   Web 的既有共享浏览器验收也没有重跑；本任务的签名配置不替代 Web 验收。
 - mail-core 独立类型检查未重跑：历史同一步骤待人工决定，不重复请求或绕过；
   移动端类型检查和共享模块 5 项测试已经通过，不将其等同独立类型检查。
