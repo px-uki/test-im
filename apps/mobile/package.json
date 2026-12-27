@@ -5,12 +5,13 @@
   "packageManager": "pnpm@10.34.5",
   "engines": { "node": ">=22.18.0" },
   "scripts": {
-    "test": "node --import ./tests/register.mjs --test --test-concurrency=2 tests/auth/*.test.ts",
+    "test": "node --import ./tests/register.mjs --test --test-concurrency=2 tests/auth/*.test.ts tests/mailbox/*.test.ts android/release.test.mjs",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
     "start": "react-native start --max-workers 2",
     "bundle": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/build/generated/assets/manual/index.android.bundle --assets-dest android/app/build/generated/res/manual --max-workers 2",
-    "build": "gradle --project-dir android --max-workers=2 assembleRelease"
+    "build": "gradle --project-dir android --max-workers=2 --no-daemon assembleRelease lintRelease",
+    "verify:apk": "node android/verify-apk.mjs"
   },
   "dependencies": {
     "@babel/runtime": "7.29.7",

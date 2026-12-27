@@ -1,14 +1,15 @@
 # Zmail Mobile
 
-Independent React Native Android client for the built-in demo account. This R-8
-implementation supplies native login, a basic inbox and text reader, and a local
-seven-day session. It never connects to a mailbox, API, website, or mail service.
+Independent React Native Android client for the built-in demo account. It supplies
+native login, all/unread inbox filtering, a text reader, retained list position on
+page/system back, and a local seven-day session. It never connects to a mailbox,
+API, website, or mail service.
 
-**Device verification is pending. No installable APK is delivered by R-8 yet.**
-The Android Release build and Android Lint pass; real process-restart checks
-remain pending. The generated APK is unsigned; see
-[the verification record](docs/testing/r8-verification.zh-CN.md). Filtering and
-retained scroll position belong to R-9; the signed standalone APK belongs to R-10.
+R-10 configures a **test-signed standalone Release APK**, with embedded JS,
+Hermes and native libraries. It does not need Metro, a computer or network access
+to run. **Installation and runtime behavior on a real phone remain unverified.**
+See the [R-10 artifact and verification record](../../docs/testing/android-app-verification.zh-CN.md)
+for the built file, checksum, actual checks and pending device walkthrough.
 
 ## Demo login
 
@@ -33,15 +34,27 @@ pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline
 pnpm --dir apps/mobile test
 pnpm --dir apps/mobile type-check
 pnpm --dir apps/mobile lint
-pnpm --dir apps/mobile bundle
+pnpm --dir apps/mobile build --offline
+pnpm --dir apps/mobile verify:apk
 ```
 
-`bundle` validates the actual Android JS entry with two Metro workers. It produces
-ignored generated files, not an APK or proof of Android runtime behavior.
+`test` includes authentication, mailbox and release configuration guards, with two
+workers. `build` runs Release assembly (including JS/Hermes bundling) and full
+Android Lint. `--offline` uses the prepared Gradle cache; on a fresh build host,
+prepare the declared dependencies first. `verify:apk` checks the actual signature,
+release mode, package/SDK/ABIs, embedded runtime, manifest and ZIP alignment.
+These checks do not replace installation or runtime testing.
+
+`bundle` is also available to validate the actual Android JS entry separately
+with two Metro workers. It produces ignored generated files, not an APK.
 
 ## Android build prerequisites
 
-The recorded target is Android 7.0 / API 24+ with `arm64-v8a` and `x86_64` ABIs.
+The declared phone target is Android 7.0 / API 24+ with `arm64-v8a`; the APK also
+includes `x86_64` for future emulator checks. The build targets API 35. These are
+compatibility targets, not a list of tested devices. No phone model, Android
+version or 16 KB memory-page device has been runtime-certified yet. 32-bit-only
+ARM/x86 phones and Android below 7.0 are outside the package's support range.
 React Native 0.76.9 retains API 24 support. React, CLI, RN plugins and Babel are
 locked to compatible versions. There is no Expo, WebView, database, HTTP client,
 navigation library or third-party storage package.
@@ -56,16 +69,46 @@ local.properties or APKs.
 On a machine where the declared Gradle executable is available:
 
 ```sh
-pnpm --dir apps/mobile build
-gradle --project-dir apps/mobile/android --max-workers=2 --no-daemon assembleRelease lintRelease
+pnpm --dir apps/mobile build --offline
+pnpm --dir apps/mobile verify:apk
 ```
 
-The release task embeds JS and Hermes bytecode via the RN Gradle plugin. The
-scaffold does not yet configure a release test signature; R-10 must configure it
-from the build environment and verify the final manifest and installed package.
-The release manifest declares no permissions and disables app backup. Development
-Metro startup is available through `start`, but is not the standalone offline
-delivery path, and no debug network permission is supplied by this task.
+The release task embeds JS and Hermes bytecode via the RN Gradle plugin. Release
+uses AGP's environment-local debug keystore as a test signature while explicitly
+remaining non-debuggable. The key is generated outside the checkout; it and the
+APK must not be committed. This is public demo/test signing, unsuitable for
+production distribution. Rebuilding in a different environment can change the
+certificate: retain the build key to update an installed copy, or uninstall the
+old test app first (which clears its local demo session).
+
+The merged manifest has no Internet, contacts or shared-storage permissions and
+disables backup and cleartext traffic. AndroidX supplies an app-specific signature
+permission for its internal receiver. Development Metro startup is available
+through `start`; standalone delivery uses the Release artifact instead.
+
+## Install and try the test APK
+
+1. Retrieve `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`
+   from the build machine. Compare SHA-256 with the R-10 verification record.
+   The owner requested local artifact pickup; there is no public download URL,
+   Git attachment or download server.
+2. Transfer the file to the phone (USB, local file transfer, or another trusted
+   transfer method). On the phone, open it with the file manager, temporarily
+   allow that file manager to install unknown apps, and confirm installation.
+   Restore that permission afterward. The app itself asks for no runtime permission.
+3. Disconnect USB, stop Metro if it was running, turn on airplane mode and open
+   **Zmail** from the launcher. Use the demo credentials above. Review all/unread
+   mail, open a message, and return with both page and Android system back.
+4. Force-stop Zmail in Android settings and reopen it: a valid session should
+   restore the inbox (all messages, from the top). Logout, force-stop and reopen:
+   the login page should remain. List position is retained during detail returns,
+   not across process restarts. These phone checks are still pending.
+
+If Android reports a signature conflict, remove the earlier test copy first;
+if it reports an unsupported package, check API level and 64-bit ABI. Do not
+disable Android package verification. Uninstalling clears all local demo data;
+reinstalling and logging in resets the packaged demo experience. Reading a message
+does not mark it read. The phone clock must be correct for seven-day session checks.
 
 ## Ownership and failure handling
 
@@ -84,6 +127,7 @@ delivery path, and no debug network permission is supplied by this task.
   types. `src/demo/mailbox.ts` is a separate read-only snapshot; runtime code does
   not import Web/API source or consume production environment configuration.
 
-Only `apps/mobile/` changes in this task. Source delivery targets
+R-10 changes only Android packaging, mobile scripts/README and its verification
+record under `docs/testing/`. Source delivery targets
 `px-uki/test-im` `main`; the node handles commits and pushes. Never push this work
 to the upstream repository or `wf-mobile-26`.

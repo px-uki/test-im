@@ -1,0 +1,134 @@
+# R-10 安卓测试 APK 交付与验证
+
+日期：2026-12-27。源码基线：`c6b2001`（R-9 已交付）。
+批准需求：`4908850e-9e2a-5450-a8e0-78b21124ddd4` v1，R-10。
+
+## 交付方式与支持范围
+
+按负责人本次决定，APK 留在这台 Linux 的项目构建目录，由负责人本机取走；
+不提交 APK 或密钥到 Git，不上传，不启动下载服务。节点负责源码提交与推送，
+目标仅为 `https://github.com/px-uki/test-im.git` 的 `main`。
+
+应用为 Zmail，包名 `com.zmail.mobile`，版本 `0.1.0` / versionCode `1`。
+声明兼容目标为 Android 7.0 / API 24+ 的 `arm64-v8a` 手机；同时打入
+`x86_64` 库供后续模拟器验证，编译与目标 SDK 为 35。
+32 位 ARM/x86 手机和 Android 7.0 以下不在支持范围内。
+目前没有经真机验证的机型或系统版本，16 KB 内存页设备也未验证。
+
+这是隔离演示包：内置测试账号和六封邮件，只有登录、全部／未读、阅读、
+两种返回、七天会话恢复和退出；不连接真实邮箱，不收发邮件，不下载附件。
+打开邮件不改变其已读状态，列表位置只保留在同一进程内的详情往返中。
+
+## 本机产物
+
+相对路径：`apps/mobile/android/app/build/outputs/apk/release/app-release.apk`。
+完整路径：
+
+```text
+/home/wf/.config/ZGI/worknode-rs/workspaces/run-fa6a7e8b4f6d8e449ad892f8ef559fd44f5c5f1ec5fde6a9a5a1a7ac38b6cce5/checkout/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+```
+
+文件大小：**27,728,472 字节**。
+SHA-256：`52236c3e0a49b5ba26e599ffe817c7dd41fb54a328ba5402acf5a630f14aea1c`。
+测试证书 SHA-256：`86021ccb7cfaff7e3487a46eee04bac1a8f17d54b78dd07c9240145dff20afef`。
+以上标识仅对应本轮最终成品；重新构建后必须重新计算，不承诺字节可复现。
+构建目录受现有 `.gitignore` 保护，不属于源码交付。
+
+## 构建与成品检查
+
+从仓库根目录逐条执行：
+
+```sh
+pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline
+pnpm --dir apps/mobile test
+pnpm --dir apps/mobile type-check
+pnpm --dir apps/mobile lint
+pnpm --dir apps/mobile build --offline
+pnpm --dir apps/mobile verify:apk
+```
+
+本轮使用 PATH 上平台准备的 JDK 17.0.21.1、Gradle 8.14.3、pnpm 10.34.5
+及 `ANDROID_HOME` 下 SDK 35 / Build Tools 35.0.0 / NDK 26.1.10909125。
+未安装或下载另一份工具链，未更改 HOME/PATH，依赖与锁文件未变。
+Gradle 使用 `--offline` 优先复用已有缓存；首次配置的新构建机仍需准备依赖。
+构建与 Node 测试的并行上限均为 2。
+
+Release 使用 Android Gradle Plugin 在构建环境管理的 debug keystore
+作**测试签名**，同时显式设置 `debuggable false`，不启用开发支持。
+这不是生产签名，不用于商店发布。密钥在工作区外，不能提交。
+不同构建环境生成的测试证书可能不同；更新旧包需要相同签名，否则必须卸载旧包，
+卸载会清除其演示会话。不能通过关闭系统签名校验解决冲突。
+
+`android/verify-apk.mjs` 调用已准备 SDK 的 `apksigner`、`aapt`、`zipalign`，
+直接检查成品的 v2 签名、测试证书、包名、版本、SDK、启动 Activity、两种 ABI、
+非 debuggable 状态、无联网权限、关闭备份及明文网络、内嵌 bundle、DEX 和
+Hermes/React Native 动态库，以及 16 KB ZIP 对齐；最后打印路径、大小和校验值。
+ZIP 对齐通过不等于 16 KB 页设备运行通过，也不替代实际安装验证。
+
+## 本轮实跑记录
+
+| 命令／检查 | 结果 |
+| --- | --- |
+| 修改前 `git status --short`、`git log -6 --oneline` 及相关路径历史 | 工作区干净；已读取现有安卓配置、原生入口、邻近测试、R-8 验证记录和批准设计，复用既有 RN Release 打包。 |
+| `java -version`、`gradle --version`、`adb version`、`pnpm --version` | 均退出 0，工具可用。没有连接设备或执行安装。 |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出 0，659 个包复用 store，未下载新包，锁文件未变。 |
+| `node --test --test-concurrency=2 apps/mobile/android/release.test.mjs`（修改配置前） | 退出 1，新增两项回归均失败：Release 缺测试签名；默认 test 命令未包含已有收件箱测试。 |
+| `pnpm --dir apps/mobile test`（修改后） | 退出 0，32 项通过、0 失败、0 跳过；包含登录、收件箱和两项打包回归。 |
+| `pnpm --dir apps/mobile type-check` | 退出 0。 |
+| `pnpm --dir apps/mobile lint` | 退出 0。 |
+| `node --import ./apps/mobile/tests/register.mjs --test --test-concurrency=2 packages/mail-core/tests/delta-sync.test.ts packages/mail-core/tests/optimistic.test.ts` | 退出 0，共享模块原有 5 项测试通过；复用现有加载器，未修改共享包。 |
+| `pnpm --dir apps/mobile build --offline`（首轮） | 退出 0，`BUILD SUCCESSFUL in 4m 29s`，67 项任务全部执行。完整 `lintRelease` 已执行，不以跳过的 `lintVitalRelease` 代替。 |
+| `pnpm --dir apps/mobile verify:apk`（首轮） | 退出 1，实际 ABI 断言失败：虽然 `reactNativeArchitectures` 声明两种 ABI，成品依赖库仍包含 `armeabi-v7a` 和 `x86`。未放宽成品断言，在 `defaultConfig.ndk.abiFilters` 明确仅打包 `arm64-v8a`、`x86_64` 后重建。 |
+| ABI 修复后的移动端检查 | `pnpm --dir apps/mobile test` 再次退出 0（32 通过），`pnpm --dir apps/mobile lint` 再次退出 0；类型代码未改变，沿用前述类型检查通过结果。 |
+| `pnpm --dir apps/mobile build --offline`（ABI 修复后） | 退出 0，`BUILD SUCCESSFUL in 1m 7s`，67 项任务（12 执行，55 最新）；`:app:assembleRelease` 和完整 `:app:lintRelease` 通过。 |
+| `pnpm --dir apps/mobile verify:apk`（最终成品） | 退出 0，v2 测试签名、非调试模式、包名／版本／SDK／启动入口／实际两种 ABI、内嵌 bundle／DEX／Hermes／RN 库、离线清单和 16 KB ZIP 对齐全部通过。输出的大小、包及证书 SHA-256 见上文。 |
+
+完整 Android Lint 当前报告 **0 errors, 4 warnings**：`DataExtractionRules`、
+两处 RN 开发端口 `UnusedResources`、`MissingApplicationIcon`。未禁用检查或
+增加基线；应用图标暂使用系统回退显示，正式图标仍是后续事项。
+构建另有 SDK 元数据只读、Gradle 9 弃用、旧 Insets API、RN/Hermes 生成代码
+全局变量、Node punycode/颜色环境警告，没有隐去这些提示。
+合并清单仅有 AndroidX 自身 signature 级动态接收器权限，未包含联网、联系人
+或共享存储权限，不能将它描述为完全无权限。
+
+## 手机上安装与离线体验（待验证）
+
+负责人已确认没有手机时继续打包；以下全部保留待验，不能用自动化控制器测试、
+构建成功、清单检查或浏览器预览替代真实设备结果。
+
+1. 从本机构建路径复制 APK，先核对 SHA-256，再传到符合范围的手机。
+   手机文件管理器打开 APK，只给该文件管理器临时授权“安装未知应用”，
+   确认安装 Zmail，完成后关闭该授权。应用不应请求运行时权限。
+2. 断开 USB、电脑、Metro 和所有开发服务，开启飞行模式，关闭 Wi-Fi，
+   从桌面图标冷启动。应直接显示原生登录页，无网页容器或开发服务连接提示。
+3. 输入错误账号／密码，应提示失败、结束提交并可重试；随后使用
+   `admin@example.com` / `admin123` 登录，应显示六封内置邮件。
+4. 检查全部／未读筛选；滚动后打开邮件，核对发件人、收件人、时间、主题和正文。
+   分别用页面返回和 Android 系统返回，检查原筛选及原可见位置；连续往返、快速
+   重复点击和旋转屏幕时不新增详情层级、不恢复旧滚动快照。
+5. 在系统设置中对 Zmail 执行“强行停止”，重新从桌面打开。
+   七天有效期内应免登录，进入全部列表顶部；不承诺跨进程保留阅读位置。
+6. 退出后按系统返回、重开、强行停止再重开，均不能恢复已退出邮件页；
+   再次用测试账号登录可继续阅读。手机时钟必须正确。
+7. 补查 API 24–26、27+、Android 15 的系统栏、刘海、旋转、手势／三键导航、
+   深浅色及不同字号与屏幕尺寸。真实存储失败、恢复失败及读取失败的重试路径
+   仍需原生设备验证；现有自动化覆盖接口替身及实际控制逻辑。
+
+若系统提示签名不一致，先卸载旧测试包再安装（会清除会话）；提示不兼容时核对
+系统 API 与 64 位 ABI，不关闭系统包校验。卸载可完整清除本地演示数据，
+不涉及服务器数据、数据库迁移或真实邮箱回滚。
+
+## 未验证范围
+
+- 真机安装、冷启动、断网完整体验、真实 SharedPreferences 持久化、强停重开、
+  系统返回、原生滚动与界面显示，均待设备到位；本环境不运行模拟器。
+- 没有修改 Web/API/Admin、共享类型、身份或邮件快照。本轮未重复这些单元的
+  全量测试／类型／规范／构建及仓库级 `make check`，不声称全仓全绿。
+  Web 的既有共享浏览器验收也没有重跑；本任务的签名配置不替代 Web 验收。
+- mail-core 独立类型检查未重跑：历史同一步骤待人工决定，不重复请求或绕过；
+  移动端类型检查和共享模块 5 项测试已经通过，不将其等同独立类型检查。
+- 未执行 Git 提交、推送、上传或下载服务；按约定由节点提交源码。
+
+未启动 Metro、Web 预览或下载服务，构建命令已正常结束；没有故意保留运行中任务。
+两次任务私有构建日志在核对并记录结果后删除，APK 与 Android Lint 报告留在
+现有忽略的构建目录，供本机取包和复核。

@@ -20,9 +20,19 @@ android {
         targetSdk rootProject.ext.targetSdkVersion
         versionCode 1
         versionName '0.1.0'
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
     }
-    // R-10 supplies the test signing configuration from its build environment.
-    buildTypes { release { minifyEnabled false } }
+    // Local Android debug keystore: test distribution only, never a production key.
+    // AGP generates it outside the checkout when no local debug key exists.
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+            debuggable false
+            minifyEnabled false
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
