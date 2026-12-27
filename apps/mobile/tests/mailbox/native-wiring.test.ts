@@ -16,7 +16,7 @@ test('native page and system back use the tested controller and remove the liste
 test('the mounted list retains its native offset and hides touch/accessibility behind details', () => {
   assert.match(app, /pointerEvents=\{detailOpen \? 'none' : 'auto'\}/);
   assert.match(app, /importantForAccessibility=\{detailOpen \? 'no-hide-descendants' : 'auto'\}/);
-  assert.match(app, /scrollToOffset\(\{ offset: state.position.offset, animated: false \}\)/);
+  assert.match(app, /onLayout=\{\(\) => \{\s*if \(detailOpen\) return;\s*const position = mailbox.takeReturnPosition\(\);\s*if \(!position\) return;\s*list.current\?\.scrollToOffset\(\{ offset: position.offset, animated: false \}\);\s*focus\(rowRefs.current.get\(position.firstVisibleId \?\? -1\)\)/);
   assert.match(app, /mailbox.recordPosition\(firstVisible.current \?\? item.id, offset.current\)/);
   assert.match(app, /onViewableItemsChanged=\{viewability\}/);
   assert.match(app, /\{item.preview \|\| '（无正文）'\}/);

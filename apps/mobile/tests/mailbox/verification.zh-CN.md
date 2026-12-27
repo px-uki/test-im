@@ -50,3 +50,34 @@ Android Lint 报告为 **0 errors, 4 warnings**：`DataExtractionRules`、两处
   本次未修改这些部署单元或共享源码。未用 Web 预览替代原生验证。
 - 未运行签名、安装、离线冷启动验证，最终独立安装包归 R-10。
 - 没有执行 `git commit`、`git push`，没有遗留任务命令或预览服务。
+
+## 评审返修：普通重布局不恢复旧快照
+
+基线：`84d1956`，工作区干净，无合并冲突。
+
+- #1：`src/mailbox/controller.ts` 仅在有效返回时产生一次性位置快照，
+  `src/App.tsx` 在列表布局时消费；普通重布局不滚动也不重新抢焦点。
+  打开另一封邮件或切换筛选时清除尚未消费的恢复请求。
+- `controller.test.ts` 覆盖初始布局、详情隐藏期间、返回后的首次恢复及
+  后续重布局；页面与系统返回仍由 `native-wiring.test.ts` 检查共用入口。
+  这些是状态及静态接线回归，不是旋转屏幕的真机证据。
+- #2：认可标准测试入口建议；`package.json` 不在本任务修改范围，保留后续处理。
+
+本轮实跑：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出 0，659 个依赖复用 store，未下载。首次回归运行因缺少本地 TypeScript 依赖未执行断言，恢复依赖后继续。 |
+| `pnpm --dir apps/mobile exec node --import ./tests/register.mjs --test --test-concurrency=2 tests/mailbox/controller.test.ts`（修复前） | 退出 1，6 通过、1 失败；缺少一次性恢复接口。 |
+| `pnpm --dir apps/mobile exec node --import ./tests/register.mjs --test --test-concurrency=2 tests/mailbox/native-wiring.test.ts`（修复前） | 退出 1，1 通过、1 失败；旧 onLayout 无条件恢复，不满足仅返回恢复守卫。 |
+| `pnpm --dir apps/mobile exec node --import ./tests/register.mjs --test --test-concurrency=2 tests/auth/session.test.ts tests/auth/native-boundary.test.ts tests/auth/demo.test.ts tests/mailbox/controller.test.ts tests/mailbox/native-wiring.test.ts`（修复后） | 退出 0，30 通过、0 失败，覆盖移动端全部测试。 |
+| `pnpm --dir apps/mobile type-check` | 退出 0。 |
+| `pnpm --dir apps/mobile lint` | 退出 0。 |
+| `gradle --project-dir apps/mobile/android --max-workers=2 --no-daemon --offline assembleRelease lintRelease` | 退出 0，`BUILD SUCCESSFUL in 1m 33s`，66 项任务执行，完成 Release 构建及 Android Lint。 |
+| `git diff --check` | 退出 0。 |
+
+构建出现只读 SDK 元数据、RN/Hermes 生成代码、旧 API 和 Gradle 弃用警告，
+未导致失败。未进行签名及安装，不把构建通过视为可安装或真机验证通过。
+
+上面的真机验证、mail-core 独立类型检查授权和 R-10 安装包边界仍然适用，
+本轮未将旧交付检查冒充为重新执行的结果。

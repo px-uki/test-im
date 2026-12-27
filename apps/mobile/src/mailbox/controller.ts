@@ -21,6 +21,7 @@ export function createMailboxController(reader: DemoMailbox) {
   let listGeneration = 0;
   let detailGeneration = 0;
   let disposed = false;
+  let returnPosition: MailboxState['position'] | null = null;
   const listeners = new Set<() => void>();
   function publish(patch: Partial<MailboxState>) {
     if (disposed) return;
@@ -58,6 +59,7 @@ export function createMailboxController(reader: DemoMailbox) {
     loadList,
     async filter(filter: MailboxState['filter']) {
       if (filter === state.filter || state.selectedId !== null || disposed) return;
+      returnPosition = null;
       publish({ filter, position: { firstVisibleId: null, offset: 0 } });
       await loadList();
     },
@@ -67,6 +69,7 @@ export function createMailboxController(reader: DemoMailbox) {
     },
     async open(id: number) {
       if (state.selectedId !== null || disposed) return;
+      returnPosition = null;
       publish({ selectedId: id });
       await readDetail(id);
     },
@@ -74,8 +77,14 @@ export function createMailboxController(reader: DemoMailbox) {
     back() {
       if (state.selectedId === null || disposed) return false;
       ++detailGeneration;
+      returnPosition = state.position;
       publish({ selectedId: null, detail: null, detailStatus: 'ready' });
       return true;
+    },
+    takeReturnPosition() {
+      const position = returnPosition;
+      returnPosition = null;
+      return disposed ? null : position;
     },
     dispose() { disposed = true; ++listGeneration; ++detailGeneration; listeners.clear(); },
   };

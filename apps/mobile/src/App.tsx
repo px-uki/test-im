@@ -62,7 +62,6 @@ function NativeMailbox({ controller }: { controller: AuthController }) {
   const offset = useRef(0);
   const rowRefs = useRef(new Map<number, View>());
   const detailHeading = useRef<Text>(null);
-  const restoreFocus = useRef(false);
   const detailOpen = state.selectedId !== null;
   const detail = state.detail;
   const viewability = useRef(({ viewableItems }: { viewableItems: Array<{ item: InboxRow }> }) => {
@@ -73,7 +72,6 @@ function NativeMailbox({ controller }: { controller: AuthController }) {
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   }
   function close() {
-    restoreFocus.current = true;
     return mailbox.back();
   }
   useEffect(() => {
@@ -91,11 +89,10 @@ function NativeMailbox({ controller }: { controller: AuthController }) {
       accessibilityElementsHidden={detailOpen} importantForAccessibility={detailOpen ? 'no-hide-descendants' : 'auto'}
       onLayout={() => {
         if (detailOpen) return;
-        list.current?.scrollToOffset({ offset: state.position.offset, animated: false });
-        if (restoreFocus.current) {
-          focus(rowRefs.current.get(state.position.firstVisibleId ?? -1));
-          restoreFocus.current = false;
-        }
+        const position = mailbox.takeReturnPosition();
+        if (!position) return;
+        list.current?.scrollToOffset({ offset: position.offset, animated: false });
+        focus(rowRefs.current.get(position.firstVisibleId ?? -1));
       }}>
       <View style={styles.filters}>{(['all', 'unread'] as const).map(filter =>
         <Pressable key={filter} accessibilityRole="button" accessibilityState={{ selected: state.filter === filter }}

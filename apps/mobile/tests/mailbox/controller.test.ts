@@ -5,6 +5,23 @@ import { demoMailbox } from '../../src/demo/mailbox.ts';
 import type { MailMessageDetail } from '../../src/contracts.ts';
 import { createAuthController } from '../../src/auth/controller.ts';
 
+test('only a return restores its snapshot once; ordinary relayouts never restore stale offsets', async () => {
+  const mailbox = createMailboxController(demoMailbox);
+  await mailbox.loadList();
+  assert.equal(mailbox.takeReturnPosition(), null);
+  mailbox.recordPosition(5, 173.25);
+  assert.equal(mailbox.takeReturnPosition(), null);
+  for (const back of ['page', 'android']) {
+    await mailbox.open(5);
+    assert.equal(mailbox.takeReturnPosition(), null, `${back}: hidden layout`);
+    assert.equal(mailbox.back(), true);
+    assert.deepEqual(mailbox.takeReturnPosition(), { firstVisibleId: 5, offset: 173.25 }, back);
+    assert.equal(mailbox.takeReturnPosition(), null, `${back}: rotation after further scrolling`);
+    assert.equal(mailbox.back(), false);
+    assert.equal(mailbox.takeReturnPosition(), null, `${back}: back from list`);
+  }
+});
+
 test('all/unread projections preserve packaged state and derive readable previews', async () => {
   const mailbox = createMailboxController(demoMailbox);
   await mailbox.loadList();
