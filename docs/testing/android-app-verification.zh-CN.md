@@ -1,28 +1,35 @@
 # R-10 安卓测试 APK 交付与验证
 
-日期：2026-12-27。源码基线：`c6b2001`（R-9 已交付）。
+日期：2026-12-27。当前产物源码基线：`30fce56`。
 批准需求：`4908850e-9e2a-5450-a8e0-78b21124ddd4` v1，R-10。
 
 ## 返工复核状态（2026-12-27）
 
-本轮基线为 `d88feb7`，`git status --short` 退出 0、无输出，无合并冲突。
-**本轮交付阻塞，K-3 尚未满足，不能标记验收通过。** 下文原有构建与测试结果
-均为上次交付的历史记录，不代表本轮已重新执行或通过。
+本轮基线为 `30fce56`，`git status --short` 退出 0、无输出，无合并冲突。
+已重新生成本机可取走的 APK，修复评审 #1 的产物缺失问题。没有修改应用代码或
+构建配置，仅复用现有构建并更新本记录。**K-3 仍有下列待人工决定的检查，不能
+标记整体验收通过。** 下文“首次交付历史实跑记录”不代表本轮重新执行。
 
 | 本轮实际命令 | 结果 |
 | --- | --- |
-| `pnpm --dir apps/mobile exec tsc --noEmit -p ../../packages/mail-core/tsconfig.json` | 权限请求无人决定，命令未执行；按平台指示不再次请求，独立类型检查仍待补。 |
-| `pnpm --dir web exec vitest run --maxWorkers=2` | 退出 254，`Command "vitest" not found`，未运行测试用例。已询问依赖准备方式，尚无答复；未安装或下载工具。 |
-| `pnpm --dir apps/mobile verify:apk` | 退出 1，`apksigner` 报 `app-release.apk (No such file or directory)`；命令另提示移动端 `node_modules` 缺失。 |
+| `pnpm --dir apps/mobile verify:apk`（构建前） | 退出 1，`app-release.apk (No such file or directory)`，复现评审 #1；同时提示移动端依赖缺失。 |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出 0，659 个包全部复用 store，下载 0，锁文件未变。 |
+| `pnpm --dir apps/mobile test` | 退出 0，32 项通过、0 失败、0 跳过，并行上限 2。 |
+| `pnpm --dir apps/mobile type-check` | 退出 0。 |
+| `pnpm --dir apps/mobile lint` | 退出 0。 |
+| `node --import ./apps/mobile/tests/register.mjs --test --test-concurrency=2 packages/mail-core/tests/delta-sync.test.ts packages/mail-core/tests/optimistic.test.ts` | 退出 0，5 项通过。 |
+| `pnpm --dir apps/mobile build --offline` | 退出 0，`BUILD SUCCESSFUL in 1m 14s`，67 项任务执行，包含 `assembleRelease` 与完整 `lintRelease`；Android Lint 为 0 errors、4 warnings。离线构建，没有下载新工具链。 |
+| `pnpm --dir apps/mobile verify:apk`（构建后） | 退出 0，测试签名 v2、非调试模式、包名／SDK／两种 ABI、内嵌运行代码、离线清单和 ZIP 对齐全部通过；当前产物标识见下文。 |
 
-当前构建目录没有下述 APK，历史大小及校验值不能作为本轮可取包的依据。
+下述 APK 现已保留在本机构建目录，大小、校验值均由本轮成品检查实际读取。
+上一轮 Web Vitest 返回 `Command "vitest" not found`，依赖准备问题仍待答复；
+mail-core 独立类型检查权限也仍待决定，两者本轮均未重试或重复请求。
 待平台准备声明的依赖后，仍须完成 Web 全量测试、类型检查、规范检查、构建及
 `web/e2e/inbox-mobile.e2e.ts` 既有共享验收，并完成 mail-core 独立类型检查。
-移动端也须重新构建并检查实际 APK，更新其大小、校验值及测试签名证据。
 真实 API 验收可按负责人已批准的方式使用本任务隔离临时 PostgreSQL、测试数据
 和仅限本机的服务；本轮尚未启动这些服务，也未接触已有数据库或发送邮件。
 真机安装、冷启动和离线完整体验继续按负责人决定保留待验证。
-本轮仅更新本文的真实复核状态，未修改应用行为，未提交或推送，未保留运行任务。
+本轮仅更新本文，未修改应用行为，未提交或推送，未保留运行任务。
 
 ## 交付方式与支持范围
 
@@ -50,7 +57,7 @@
 ```
 
 文件大小：**27,728,472 字节**。
-SHA-256：`52236c3e0a49b5ba26e599ffe817c7dd41fb54a328ba5402acf5a630f14aea1c`。
+SHA-256：`d0b892c03965374548d6073f27f4ad71d182cbed6fd516597813c398e2a4e65d`。
 测试证书 SHA-256：`86021ccb7cfaff7e3487a46eee04bac1a8f17d54b78dd07c9240145dff20afef`。
 以上标识仅对应本轮最终成品；重新构建后必须重新计算，不承诺字节可复现。
 构建目录受现有 `.gitignore` 保护，不属于源码交付。
@@ -86,7 +93,7 @@ Release 使用 Android Gradle Plugin 在构建环境管理的 debug keystore
 Hermes/React Native 动态库，以及 16 KB ZIP 对齐；最后打印路径、大小和校验值。
 ZIP 对齐通过不等于 16 KB 页设备运行通过，也不替代实际安装验证。
 
-## 本轮实跑记录
+## 首次交付历史实跑记录
 
 | 命令／检查 | 结果 |
 | --- | --- |
@@ -102,7 +109,7 @@ ZIP 对齐通过不等于 16 KB 页设备运行通过，也不替代实际安装
 | `pnpm --dir apps/mobile verify:apk`（首轮） | 退出 1，实际 ABI 断言失败：虽然 `reactNativeArchitectures` 声明两种 ABI，成品依赖库仍包含 `armeabi-v7a` 和 `x86`。未放宽成品断言，在 `defaultConfig.ndk.abiFilters` 明确仅打包 `arm64-v8a`、`x86_64` 后重建。 |
 | ABI 修复后的移动端检查 | `pnpm --dir apps/mobile test` 再次退出 0（32 通过），`pnpm --dir apps/mobile lint` 再次退出 0；类型代码未改变，沿用前述类型检查通过结果。 |
 | `pnpm --dir apps/mobile build --offline`（ABI 修复后） | 退出 0，`BUILD SUCCESSFUL in 1m 7s`，67 项任务（12 执行，55 最新）；`:app:assembleRelease` 和完整 `:app:lintRelease` 通过。 |
-| `pnpm --dir apps/mobile verify:apk`（最终成品） | 退出 0，v2 测试签名、非调试模式、包名／版本／SDK／启动入口／实际两种 ABI、内嵌 bundle／DEX／Hermes／RN 库、离线清单和 16 KB ZIP 对齐全部通过。输出的大小、包及证书 SHA-256 见上文。 |
+| `pnpm --dir apps/mobile verify:apk`（当时成品） | 退出 0，v2 测试签名、非调试模式、包名／版本／SDK／启动入口／实际两种 ABI、内嵌 bundle／DEX／Hermes／RN 库、离线清单和 16 KB ZIP 对齐全部通过。历史包 SHA-256 为 `52236c3e0a49b5ba26e599ffe817c7dd41fb54a328ba5402acf5a630f14aea1c`，不作为当前取包依据。 |
 
 完整 Android Lint 当前报告 **0 errors, 4 warnings**：`DataExtractionRules`、
 两处 RN 开发端口 `UnusedResources`、`MissingApplicationIcon`。未禁用检查或
