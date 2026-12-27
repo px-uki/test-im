@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
+    "dev:demo": "node ./scripts/next-runner.mjs dev --turbopack --demo",
     "dev:custom": "node ./scripts/next-runner.mjs dev --turbopack",
     "build": "cross-env BASELINE_BROWSER_MAPPING_IGNORE_OLD_DATA=true next build && node ./scripts/check-proxy-manifest.mjs && node ./scripts/check-route-bundle-budget.mjs",
     "build:quiet": "cross-env BASELINE_BROWSER_MAPPING_IGNORE_OLD_DATA=true next build && node ./scripts/check-proxy-manifest.mjs && node ./scripts/check-route-bundle-budget.mjs",

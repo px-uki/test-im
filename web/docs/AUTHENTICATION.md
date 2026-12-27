@@ -9,6 +9,27 @@ adapter between them; pointing the browser directly at Go remains incorrect beca
 user views, and credential ownership still differ. See
 [`../../contracts/AUTHENTICATION.md`](../../contracts/AUTHENTICATION.md) for the canonical mapping.
 
+## Local Test Inbox
+
+From the repository root, run `pnpm --dir web dev:demo --port 47879` (choose any free port),
+then open `http://127.0.0.1:47879`. Use the preset credentials shown by the login page.
+This development-only command binds to loopback, aligns `NEXT_PUBLIC_APP_URL` with the selected
+host and port, selects same-origin `/api`, disables both `API_ADAPTER_ENABLED` and its deprecated
+`AUTH_ADAPTER_ENABLED` alias, and enables the existing mock mailbox features and demo messages.
+It overrides inherited API settings for this process only; no environment file is written.
+Public listeners and production demo startup are rejected. Mock data lives in memory and resets
+on server restart; no real mailbox, API, or outbound mail provider is used.
+
+With `MOCK_DEMO_INBOX=true`, the preset mock identity starts with a mailbox in both its existing
+demo team and its personal space, each containing the existing six synthetic messages. Open Inbox
+in either space to read them. Ordinary mock development without that flag keeps its empty
+initial store. Sessions still use the normal signed HttpOnly cookie and expire or clear on logout.
+
+`pnpm --dir web dev` remains the unchanged general development entry. Outside the explicit demo,
+configure `NEXT_PUBLIC_APP_URL` to match the browser's origin before starting Next. `localhost`,
+`127.0.0.1`, and different ports are different origins: a mismatch correctly produces `403` on
+login. Never relax the same-origin guard to fix it.
+
 ## Resolution Modes
 
 | Mode | Selected when | Initial protected render |

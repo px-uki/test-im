@@ -112,6 +112,15 @@ const messages = {
       '你能看到本团队的邮箱是为了管理它们，而不是阅读邮件。可在“管理邮箱”中调整访问权限。',
   },
   inbox: {
+    markAllRead: {
+      action: '全部标为已读',
+      count: '当前结果未读数',
+      loading: '统计中…',
+      unknown: '未知',
+      busy: '正在标为已读…',
+      failed: '未读数未知，刷新后重试。',
+      incomplete: '尚未完成，已成功的更改已保留，可重试。',
+    },
     title: '收件',
     description: '你能阅读的所有邮箱的邮件，最新的在前。',
     showSidebar: '显示邮箱',

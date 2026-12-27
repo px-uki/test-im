@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import type { PaletteCommand } from '@/features/mailbox/components/command-palette';
@@ -72,7 +73,7 @@ import {
 } from '@/features/mailbox/hooks/use-inbox';
 import { useMailDrafts, useOpenMailDraft } from '@/features/mailbox/hooks/use-mail-drafts';
 import type { MailShortcut } from '@/features/mailbox/hooks/use-mail-shortcuts';
-import { useMailboxes } from '@/features/mailbox/hooks/use-mailbox';
+import { mailboxKeys, useMailboxes } from '@/features/mailbox/hooks/use-mailbox';
 import { usePublicMailboxOptions } from '@/features/mailbox/hooks/use-public-mailbox';
 import type {
   InboxItem,
@@ -100,6 +101,7 @@ export function useInboxWorkspace({
 }) {
   const t = useT('mailbox');
   const organizationId = useMailOrganizationId();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -331,11 +333,6 @@ export function useInboxWorkspace({
   const loadMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-  const refreshListing = useCallback(() => {
-    void refetchInbox();
-    void refetchMailboxes();
-    void refetchCounts();
-  }, [refetchInbox, refetchMailboxes, refetchCounts]);
 
   const pages = inbox.data?.pages ?? [];
   const rows = pages.flatMap(page => page.items);
@@ -374,6 +371,22 @@ export function useInboxWorkspace({
     urlState.triage,
   ]);
   const narrow = useNarrowViewport();
+  const operationLock = useRef(false);
+  const markAllRead = narrow
+    ? {
+        organizationId,
+        filters,
+        enabled: !openItem && zoneReady,
+        listReady: inbox.isSuccess && !inbox.isFetching && !resetting,
+        operationLock,
+      }
+    : undefined;
+  const refreshListing = useCallback(() => {
+    void refetchInbox();
+    void refetchMailboxes();
+    void refetchCounts();
+    void queryClient.invalidateQueries({ queryKey: mailboxKeys.allInboxCounts(organizationId) });
+  }, [refetchInbox, refetchMailboxes, refetchCounts, queryClient, organizationId]);
   const savePosition = useInboxListPosition({
     listId,
     scope: `${scopeKey}${timeZone}${organizationId}`,
@@ -474,6 +487,7 @@ export function useInboxWorkspace({
     replaceParams,
   });
   const rowActions = useInboxActions({
+    operationLock,
     organizationId,
     rows,
     sendableIds,
@@ -698,6 +712,7 @@ export function useInboxWorkspace({
     withSender(() => withTypedBody(quotedReplyDraft(message, replyCopy), body));
 
   return {
+    markAllRead,
     organizationId,
     searchParams,
     mailboxes,

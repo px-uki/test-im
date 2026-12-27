@@ -27,6 +27,7 @@ import type {
   InboxBulkAction,
   InboxQuickAction,
 } from '@/features/mailbox/components/inbox/use-inbox-actions';
+import type { useInboxMarkAllRead } from '@/features/mailbox/components/inbox/use-inbox-mark-all-read';
 import {
   InboxList,
   InboxListHeader,
@@ -53,6 +54,9 @@ import { cn } from '@/utils';
 const InboxBulkBar = lazy(async () => ({
   default: (await import('@/features/mailbox/components/inbox/inbox-bulk-bar')).InboxBulkBar,
 }));
+const InboxMarkAllRead = lazy(
+  () => import('@/features/mailbox/components/inbox/use-inbox-mark-all-read')
+);
 // The triage tabs load only for an organization with AI triage on.
 const InboxTriageTabs = lazy(async () => ({
   default: (await import('@/features/mailbox/components/inbox-triage')).InboxTriageTabs,
@@ -69,6 +73,7 @@ const WebPushBanner = lazy(async () => ({
 }));
 
 export function InboxListPane({
+  markAllRead,
   id,
   organizationId,
   title,
@@ -117,6 +122,7 @@ export function InboxListPane({
   copilotOpen = false,
   onToggleCopilot,
 }: {
+  markAllRead?: Parameters<typeof useInboxMarkAllRead>[0];
   id: string;
   organizationId: number;
   title: string;
@@ -171,30 +177,22 @@ export function InboxListPane({
   // A date or attachment filter that hides every row is not an empty mailbox.
   const dateOrFiles = urlState.date !== null || urlState.attachments;
   const narrowed = urlState.q === '' && dateOrFiles;
-  const emptyTitle =
+  const emptyKind =
     urlState.q !== ''
-      ? t('inbox.empty.search')
+      ? 'search'
       : narrowed
-        ? t('inbox.empty.filtered')
+        ? 'filtered'
         : urlState.assignment
-          ? t(`inbox.empty.${urlState.assignment}`)
+          ? urlState.assignment
           : urlState.unread
-            ? t('inbox.empty.unread')
+            ? 'unread'
             : urlState.view === 'all'
-              ? t('inbox.empty.view')
-              : t(`inbox.empty.${urlState.view}`);
-  const emptyHint =
-    urlState.q !== ''
-      ? t(dateOrFiles ? 'inbox.empty.searchFilteredHint' : 'inbox.empty.searchHint')
-      : narrowed
-        ? t('inbox.empty.filteredHint')
-        : urlState.assignment
-          ? t(`inbox.empty.${urlState.assignment}Hint`)
-          : urlState.unread
-            ? t('inbox.empty.unreadHint')
-            : urlState.view === 'all'
-              ? t('inbox.empty.viewHint')
-              : t(`inbox.empty.${urlState.view}Hint`);
+              ? 'view'
+              : urlState.view;
+  const emptyTitle = t(`inbox.empty.${emptyKind}`);
+  const emptyHint = t(
+    `inbox.empty.${emptyKind === 'search' && dateOrFiles ? 'searchFiltered' : emptyKind}Hint`
+  );
 
   let list: React.ReactNode;
   if (inboxPending || resetting) {
@@ -311,6 +309,11 @@ export function InboxListPane({
         copilotOpen={copilotOpen}
         onToggleCopilot={onToggleCopilot}
       />
+      {markAllRead ? (
+        <Suspense fallback={null}>
+          <InboxMarkAllRead {...markAllRead} />
+        </Suspense>
+      ) : null}
       {connectionList.some(connection => connection.status === 'needs_reconnect') ? (
         <Suspense fallback={null}>
           <ExternalReconnectBanner

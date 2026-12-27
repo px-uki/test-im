@@ -112,6 +112,7 @@ export function useInboxActions({
   openItemId,
   onLeaveOpenRow,
   onCloseOpenRow,
+  operationLock: operationLockRef,
 }: {
   organizationId: number;
   rows: readonly InboxItem[];
@@ -122,6 +123,7 @@ export function useInboxActions({
   openItemId: number | null;
   onLeaveOpenRow: () => void;
   onCloseOpenRow: () => void;
+  operationLock?: { current: boolean };
 }) {
   const t = useT('mailbox');
   const formatDateTime = useDateTimeFormat(timeZone);
@@ -220,6 +222,7 @@ export function useInboxActions({
 
   const runQuickAction = useCallback(
     async (item: InboxItem, action: InboxQuickAction) => {
+      if (operationLockRef?.current) return;
       if (action === 'star') {
         const starred = item.thread?.starred ?? item.starred;
         try {
@@ -276,6 +279,7 @@ export function useInboxActions({
       mutateMailbox,
       onLeaveOpenRow,
       openItemId,
+      operationLockRef,
       runUndo,
       sendableIds,
       setCheckedIds,
@@ -288,7 +292,7 @@ export function useInboxActions({
 
   const runBulkAction = useCallback(
     async (action: InboxBulkAction) => {
-      if (bulkPending || selectedItems.length === 0) return;
+      if (operationLockRef?.current || bulkPending || selectedItems.length === 0) return;
       const targets =
         action === 'archive'
           ? selectedItems.filter(item => canArchiveInboxItem(item, sendableIds, view))
@@ -382,6 +386,7 @@ export function useInboxActions({
       onCloseOpenRow,
       openItemId,
       organizationId,
+      operationLockRef,
       queryClient,
       runUndo,
       selectedItems,
@@ -395,7 +400,13 @@ export function useInboxActions({
 
   const runSnooze = useCallback(
     async (item: InboxItem, snoozedUntil: string | null) => {
-      if (movingIds.current.has(item.id) || !canSnoozeInboxItem(item, sendableIds, view)) return;
+      if (
+        operationLockRef?.current ||
+        movingIds.current.has(item.id) ||
+        !canSnoozeInboxItem(item, sendableIds, view)
+      ) {
+        return;
+      }
 
       const ids = rowMessageIds(item);
       const previousSnooze = item.snoozed_until ?? null;
@@ -455,6 +466,7 @@ export function useInboxActions({
       mutateMailbox,
       onLeaveOpenRow,
       openItemId,
+      operationLockRef,
       sendableIds,
       setCheckedIds,
       snapshotAndPatch,
