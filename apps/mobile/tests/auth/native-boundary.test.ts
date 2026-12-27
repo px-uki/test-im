@@ -53,3 +53,14 @@ test('inbox timestamp and read state use explicit text color on the white surfac
   assert.match(app, /body:\s*\{[^}]*color: '#243b53'/);
   assert.match(app, /root:\s*\{[^}]*backgroundColor: '#ffffff'/);
 });
+
+test('light navigation bar is only configured on supported Android versions', () => {
+  const base = read('android/app/src/main/res/values/styles.xml');
+  assert.doesNotMatch(base, /windowLightNavigationBar/);
+  assert.match(base, /name="BaseAppTheme"/);
+  assert.match(base, /name="android:navigationBarColor">#172b4d</);
+  const modern = read('android/app/src/main/res/values-v27/styles.xml');
+  assert.match(modern, /name="AppTheme" parent="BaseAppTheme"/);
+  assert.match(modern, /name="android:windowLightNavigationBar">true</);
+  assert.match(modern, /name="android:navigationBarColor">#ffffff</);
+});

@@ -142,3 +142,46 @@ Android 15 三个页面的系统栏、刘海屏/旋转、手势/三键导航，�
 评审 #3 所指出的 mail-core 测试最终结果、Web 全量单元回归、类型、规范和
 构建证据现已补齐；共享浏览器回归及上述待决定步骤仍阻塞完整 K-3 结论，
 不声称 R-8 全部验收完成。没有执行 git commit 或 git push。
+
+## 原生构建与 Android Lint 补验（2026-12-27，评审 #3）
+
+从 `7fbcca6` 继续，修改前工作树干净，无合并冲突。本轮仅修改移动端
+主题资源、对应回归测试及移动端说明文档，没有修改依赖或锁文件。
+本节替代前文关于工具链缺失、原生构建和 Android Lint 未完成的历史状态；
+设备和共享浏览器检查的缺口仍保留，不据此声称全部验收完成。
+
+平台已提供 PATH 上的 JDK 17.0.21.1、Gradle 8.14.3、adb 和设置好
+`ANDROID_HOME` 的只读 SDK。未自行下载或安装工具链，未修改 HOME/PATH。
+
+| 命令或检查 | 本次真实结果 |
+| --- | --- |
+| `pnpm --dir apps/mobile install --frozen-lockfile --prefer-offline` | 退出 0，659 个包复用 store，锁文件未变。 |
+| `gradle --project-dir apps/mobile/android --max-workers=2 --no-daemon assembleRelease lintRelease`（修复前） | 首先分别因 Google Maven、Sonatype 和 Maven Central 重定向的 RN Release AAR 下载超时退出 1。确认公开地址可达、完成域名授权后继续；没有绕过待决定连接。依赖就绪后应用 Java 编译成功，但 Android Lint 以 `NewApi` 错误退出 1：默认主题的 `windowLightNavigationBar` 要求 API 27，项目最低为 API 24。 |
+| `pnpm --dir apps/mobile test`（主题修复前） | 新增资源兼容性回归后退出 1：20 通过、1 失败，明确命中默认主题含 API 27 属性；不是依赖加载失败。 |
+| 主题修复 | `values/styles.xml` 提供基础主题及深色导航栏背景，API 24–26 使用浅色系统图标；`values-v27/styles.xml` 才启用白底和深色导航栏图标。保留 API 24 支持，没有屏蔽 Lint 或增加基线。 |
+| `pnpm --dir apps/mobile test`（修复后） | 退出 0，21 通过、0 失败，并行上限 2。包含登录、恢复、退出、迟到回调、离线快照及原生边界回归。 |
+| `pnpm --dir apps/mobile type-check` | 修复后退出 0。 |
+| `pnpm --dir apps/mobile lint` | 修复后退出 0。 |
+| `pnpm --dir apps/mobile bundle` | 主题修改前退出 0，实际 Android JS 入口打包成功；有 punycode 和颜色环境警告。主题修改后的原生构建也重新执行并通过 `createBundleReleaseJsAndAssets`。 |
+| `gradle --project-dir apps/mobile/android --max-workers=2 --no-daemon assembleRelease lintRelease`（修复后） | 退出 0，`BUILD SUCCESSFUL in 46s`，66 项任务（24 执行、42 最新）。`:app:assembleRelease`、`:app:lintAnalyzeRelease`、`:app:lintReportRelease`、`:app:lintRelease` 均完成。完整 Lint 为 **0 errors, 4 warnings**，不是仅运行被跳过的 `lintVitalRelease`。 |
+| 合并清单 | 读取 `android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml`：没有 `INTERNET` 权限，`allowBackup=false`、`usesCleartextTraffic=false`。AndroidX 增加了应用自己的 signature 级动态接收器权限，因此不把合并清单描述成完全无权限。 |
+
+成功构建仍有警告：SDK 元数据只读、Gradle 9 兼容性弃用、原生旧 Insets
+API、Hermes 对 RN 生成代码中全局变量的提示。完整 Android Lint 的四个警告
+为 `DataExtractionRules`、两处 RN 开发端口 `UnusedResources` 和
+`MissingApplicationIcon`；未关闭这些检查。图标和最终安装包由 R-10 接续。
+
+本次生成 `android/app/build/outputs/apk/release/app-release-unsigned.apk`，
+版本 `0.1.0` / versionCode `1`，SHA-256：
+`72f3f4ebaf00032f267651a1e2194ef30fbe2fe9342befd6930afe2cb47730da`。
+这是忽略目录内的**未签名构建产物**，没有提交，也不称为可安装包或设备验证。
+
+本轮变更仅涉及原生主题及其静态回归，移动端全量测试、类型检查、规范和
+原生构建均通过；没有修改 Web/API/Admin 或共享包，也没有重复此前成功的
+Web 全量检查。历史共享浏览器回归、mail-core 独立类型检查仍未完成。
+没有运行仓库级 `make check`，不报告全仓全绿。
+
+当前任务环境不能运行模拟器，仍需真机验证安装、原生 UI、API 24–26 与
+27+ 导航栏、Android 15 Insets、真实 SharedPreferences、强停重开、退出后
+系统返回和断网流程。自动化控制器重建不替代进程重启验证。本轮没有启动
+Web 预览代替原生检查，没有提交或推送，也没有遗留运行进程。

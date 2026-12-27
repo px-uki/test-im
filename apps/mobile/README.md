@@ -5,7 +5,8 @@ implementation supplies native login, a basic inbox and text reader, and a local
 seven-day session. It never connects to a mailbox, API, website, or mail service.
 
 **Device verification is pending. No installable APK is delivered by R-8 yet.**
-The Android build and real process-restart checks have not run; see
+The Android Release build and Android Lint pass; real process-restart checks
+remain pending. The generated APK is unsigned; see
 [the verification record](docs/testing/r8-verification.zh-CN.md). Filtering and
 retained scroll position belong to R-9; the signed standalone APK belongs to R-10.
 
@@ -38,23 +39,25 @@ pnpm --dir apps/mobile bundle
 `bundle` validates the actual Android JS entry with two Metro workers. It produces
 ignored generated files, not an APK or proof of Android runtime behavior.
 
-## Android build prerequisites (not yet verified)
+## Android build prerequisites
 
 The recorded target is Android 7.0 / API 24+ with `arm64-v8a` and `x86_64` ABIs.
 React Native 0.76.9 retains API 24 support. React, CLI, RN plugins and Babel are
 locked to compatible versions. There is no Expo, WebView, database, HTTP client,
 navigation library or third-party storage package.
 
-The native build needs JDK 17, Gradle 8.10.2, Android platform 35, Build Tools
-35.0.0 and NDK 26.1.10909125. Keep tools, Gradle caches and signing material in the
-task's private temporary directory. Do not commit a JDK, SDK, generated files,
-keystore, local.properties or APK. Do not install globally or change another app.
-Use a direct executable path for private tools rather than another app's runtime.
+The native build needs JDK 17, Gradle, Android platform 35, Build Tools
+35.0.0 and NDK 26.1.10909125. Verification used the platform-provided JDK
+17.0.21.1 and Gradle 8.14.3 on PATH, with the prepared read-only Android SDK.
+Keep HOME and PATH unchanged; do not download another toolchain or use another
+app's runtime. Do not commit tools, caches, generated files, signing material,
+local.properties or APKs.
 
 On a machine where the declared Gradle executable is available:
 
 ```sh
 pnpm --dir apps/mobile build
+gradle --project-dir apps/mobile/android --max-workers=2 --no-daemon assembleRelease lintRelease
 ```
 
 The release task embeds JS and Hermes bytecode via the RN Gradle plugin. The
